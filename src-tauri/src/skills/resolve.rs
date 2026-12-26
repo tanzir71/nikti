@@ -3387,33 +3387,14 @@ fn covenant_monitor(database: &Database, plan: &SkillPlan) -> Result<SkillDatase
                 });
                 continue;
             };
-            let (compliant, headroom, expression) = match rule.operator {
-                "<=" => (
-                    value <= rule.threshold,
-                    rule.threshold - value,
-                    format!("{}-{value}", rule.threshold),
-                ),
-                "<" => (
-                    value < rule.threshold,
-                    rule.threshold - value,
-                    format!("{}-{value}", rule.threshold),
-                ),
-                ">=" => (
-                    value >= rule.threshold,
-                    value - rule.threshold,
-                    format!("{value}-{}", rule.threshold),
-                ),
-                ">" => (
-                    value > rule.threshold,
-                    value - rule.threshold,
-                    format!("{value}-{}", rule.threshold),
-                ),
-                "=" => (
-                    value == rule.threshold,
-                    -(value - rule.threshold).abs(),
-                    format!("-abs({value}-{})", rule.threshold),
-                ),
-                _ => unreachable!("covenant parser restricts operators"),
+            let Some((compliant, headroom, expression)) =
+                crate::checks::covenant::compare(value, rule.operator, rule.threshold)
+            else {
+                gaps.push(DataGap {
+                    key: format!("{entity_id}:{}:range", rule.metric),
+                    reason: "The headroom is outside the supported decimal range".into(),
+                });
+                continue;
             };
             let key = observation
                 .series_key
@@ -4007,7 +3988,7 @@ fn ocr_backfill(database: &Database, plan: &SkillPlan) -> Result<SkillDataset, R
         rows,
         Vec::new(),
         gaps,
-        "OCR backfill rasterizes locally cached PDF pages with the bundled pure-Rust Hayro renderer, recognizes them with the packaged Windows offline OCR engine, stores page-level bounding boxes and per-span confidence, and re-indexes exact recognized text with the pinned local embedder. It only processes documents with no usable extracted text. Spans below the grounding confidence threshold remain auditable in the index but are excluded from card collection; uncached or unreadable filings remain explicit gaps. No model endpoint or network egress is used.",
+        "OCR backfill rasterizes locally cached PDF pages with the bundled pure-Rust Hayro renderer, recognizes them with the selected local OCR engine, stores page-level bounding boxes and per-span confidence, and re-indexes exact recognized text with the pinned local embedder. It only processes documents with no usable extracted text. Spans below the grounding confidence threshold remain auditable in the index but are excluded from card collection; uncached or unreadable filings remain explicit gaps. No model endpoint or network egress is used.",
     ))
 }
 

@@ -14,6 +14,10 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase")]
 pub struct SyncOutput {
     pub sources: Vec<Value>,
+    #[serde(default)]
+    pub public_requests: u32,
+    #[serde(default)]
+    pub local_imports: usize,
     pub blind_spots: Vec<BlindSpot>,
 }
 
@@ -194,6 +198,28 @@ pub fn sync_blind_spots(record: &PersistedRun) -> Vec<BlindSpot> {
         .unwrap_or_default()
 }
 
+/// Shared by the desktop timer, --run-due and manual workflow workers.
+/// The synchronous entry point runs only on the blocking worker, before
+/// opening a transaction to freeze the evidence for the run.
+#[derive(Clone, Copy)]
+pub(crate) struct Sources<'a> {
+    pub portfolio: &'a std::sync::Arc<Database>,
+    pub reference: Option<&'a Database>,
+    pub http: Option<&'a crate::sources::http::HttpClient>,
+}
+
+impl Sources<'_> {
+    pub fn refresh(self, run_id: Uuid) -> Result<(), RunError> {
+        tauri::async_runtime::block_on(synchronize(
+            self.portfolio.clone(),
+            self.reference,
+            self.http,
+            run_id,
+            &tokio_util::sync::CancellationToken::new(),
+        ))
+    }
+}
+
 pub async fn synchronize(
     database: std::sync::Arc<Database>,
     reference: Option<&Database>,
@@ -211,71 +237,189 @@ pub async fn synchronize(
         .filter(|s| s.kind == RunStepKind::Sync)
         .ok_or_else(|| RunError::StoredData("Sync is not runnable".into()))?;
     run::start_step(&database, step.id)?;
-    let mut output = SyncOutput::default();
-    // ECB is the shared currency reference. Entity-specific connectors are
-    // requested only for an explicit public identifier, never a guessed name.
-    let target = super::terminal::parse(&format!("{} FA", record.scope))
-        .ok()
-        .and_then(|p| super::terminal::public_query(&p.canonical));
-    let mut targets = vec![target.unwrap_or(("ecb_fx", "ALL".into()))];
-    let links = crate::models::reference_links::current(&database).map_err(RunError::StoredData)?;
-    for link in links {
-        if let Some(target) = super::terminal::parse(&format!("{} FA", link.public_id))
-            .ok()
-            .and_then(|p| super::terminal::public_query(&p.canonical))
-        {
-            if !targets.contains(&target) {
-                targets.push(target);
-            }
+    let (result, count) = crate::egress::count_public_requests(sync_evidence(
+        &database, reference, http, &record, step.id, cancel,
+    ))
+    .await;
+    let mut output = match result {
+        Ok(output) => output,
+        Err(error) => {
+            run::fail_step(&database, step.id, &error.to_string())?;
+            return Err(error);
         }
-    }
-    for (source, entity) in targets {
-        match (reference, http) {
-        (Some(reference), Some(http)) => {
-            let query = crate::sources::connector::SourceQuery { start_date: None, end_date: None, entity: Some(entity), force_refresh: false, offline: false };
-            match crate::sources::sync::run_source(reference, http, source, &query, cancel).await {
-                Ok(result) => {
-                    if let Some(reason) = &result.check.not_checked_reason { output.unavailable(source, reason.clone()); }
-                    output.sources.push(serde_json::to_value(result).map_err(|e| RunError::StoredData(e.to_string()))?);
-                }
-                Err(error) => output.unavailable(source, error.to_string()),
-            }
-        }
-        _ => output.unavailable(source, "Public source synchronization is unavailable; persisted reference data remains separate from the portfolio store."),
-    }
-    }
-    let linked = if let Some(reference) = reference {
-        crate::models::reference_links::refresh(&database, reference).map(|_| ())
-    } else {
-        crate::models::reference_links::unavailable(
-            &database,
-            "Reference store unavailable; linked evidence is cached",
-        )
     };
-    if let Err(reason) = linked {
-        output.unavailable("reference-links", reason);
+    output.public_requests = count;
+    let value = serde_json::to_value(output).map_err(|e| RunError::StoredData(e.to_string()))?;
+    run::complete_step(&database, step.id, &value)?;
+    Ok(())
+}
+
+async fn sync_evidence(
+    database: &std::sync::Arc<Database>,
+    reference: Option<&Database>,
+    http: Option<&crate::sources::http::HttpClient>,
+    record: &PersistedRun,
+    step_id: Uuid,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<SyncOutput, RunError> {
+    use super::watchlist_sync::{self, Targets};
+    let mut output = SyncOutput::default();
+    let workspace = database.active_workspace();
+    let sample = workspace == crate::contracts::WorkspaceId::Sample;
+    let selected = database
+        .with_connection(|db| {
+            db.prepare("SELECT 1 FROM entities WHERE id=?1 AND kind='company' AND in_portfolio=1")?
+                .exists([&record.scope])
+        })?
+        .then_some(record.scope.as_str());
+    let watchlist = record.scope.eq_ignore_ascii_case("watchlist") || selected.is_some();
+    let active = || {
+        if cancel.is_cancelled() || database.active_workspace() != workspace {
+            Err(RunError::StoredData(
+                "Sweep stopped before reconciliation.".into(),
+            ))
+        } else {
+            Ok(())
+        }
+    };
+    active()?;
+    if watchlist && !sample {
+        let db = database.clone();
+        match tokio::task::spawn_blocking(move || crate::insights::refresh_watched_files(&db)).await
+        {
+            Ok(Ok(scan)) => {
+                output.local_imports = scan.imported;
+                if scan.unreadable != 0 {
+                    output.unavailable(
+                        "folders",
+                        format!(
+                            "{} watched folders or files could not be read.",
+                            scan.unreadable
+                        ),
+                    );
+                }
+                if scan.held != 0 {
+                    output.unavailable(
+                        "folders",
+                        format!("{} watched files need review in the Library.", scan.held),
+                    );
+                }
+            }
+            _ => output.unavailable(
+                "folders",
+                "Could not refresh watched files. Check the Library import history.",
+            ),
+        }
     }
-    if let (Some(reference), Some(http)) = (reference, http) {
-        if let Err(reason) = super::currency_sync::synchronize(
-            &database,
+    active()?;
+    let links = crate::models::reference_links::current(database).map_err(RunError::StoredData)?;
+    let mut targets = Targets::new();
+    if !sample {
+        targets.entry(("ecb_fx", "ALL".into())).or_default();
+        if watchlist {
+            watchlist_sync::plan(database, selected, &links, &mut targets, &mut output)
+                .map_err(RunError::StoredData)?;
+        } else {
+            for id in std::iter::once(&record.scope).chain(links.iter().map(|l| &l.public_id)) {
+                if let Some(target) = super::terminal::parse(&format!("{id} FA"))
+                    .ok()
+                    .and_then(|p| super::terminal::public_query(&p.canonical))
+                {
+                    targets.entry(target).or_default();
+                }
+            }
+        }
+    }
+    let offline = sample || reference.is_none_or(|db| crate::opendata::offline(db).unwrap_or(true));
+    let total = targets.len() as u64 + 2;
+    run::update_progress(database, step_id, 1, Some(total))?;
+    for (index, ((source, entity), companies)) in targets.into_iter().enumerate() {
+        active()?;
+        let problem = match (reference, http) {
+            (Some(reference), Some(http))
+                if crate::opendata::source_enabled(reference, source).unwrap_or(false) =>
+            {
+                let query = crate::sources::connector::SourceQuery {
+                    start_date: None,
+                    end_date: None,
+                    entity: (!entity.is_empty()).then_some(entity),
+                    force_refresh: false,
+                    offline,
+                };
+                match crate::sources::sync::run_source(reference, http, source, &query, cancel)
+                    .await
+                {
+                    Ok(result) => {
+                        let reason = result.check.not_checked_reason.clone();
+                        let mut receipt = serde_json::to_value(&result)
+                            .map_err(|e| RunError::StoredData(e.to_string()))?;
+                        let unlinked = watchlist_sync::describe_result(
+                            &mut receipt,
+                            source,
+                            query.entity.as_deref(),
+                            &companies,
+                            &links,
+                        );
+                        output.sources.push(receipt);
+                        if reason.is_none() && result.claim_count > 0 {
+                            if !unlinked.is_empty() {
+                                watchlist_sync::gap(
+                                    &mut output,
+                                    source,
+                                    "Review the public identity in Last filing before using the record.",
+                                    unlinked,
+                                );
+                            }
+                        }
+                        reason
+                    }
+                    Err(error) => Some(error.to_string()),
+                }
+            }
+            (Some(_), Some(_)) => Some("Source disabled in settings.".to_owned()),
+            _ => Some("Public data is unavailable. Using previously linked records.".to_owned()),
+        };
+        if let Some(reason) = problem {
+            watchlist_sync::gap(&mut output, source, reason, companies);
+        }
+        active()?;
+        run::update_progress(database, step_id, index as u64 + 2, Some(total))?;
+    }
+    if !sample {
+        let linked = if let Some(reference) = reference {
+            crate::models::reference_links::refresh(database, reference).map(|_| ())
+        } else {
+            crate::models::reference_links::unavailable(
+                database,
+                "Reference store unavailable. Linked evidence is cached.",
+            )
+        };
+        if let Err(reason) = linked {
+            output.unavailable("reference-links", reason);
+        }
+    }
+    if let (Some(reference), Some(http)) = (reference, http)
+        && !offline
+        && crate::opendata::source_enabled(reference, "ecb_fx").unwrap_or(false)
+        && let Err(reason) = super::currency_sync::synchronize(
+            database,
             reference,
             http,
-            &record,
+            record,
             &mut output,
             cancel,
         )
         .await
-        {
-            output.unavailable("ecb-history", reason);
-        }
+    {
+        output.unavailable("ecb-history", reason);
     }
-    run::update_progress(&database, step.id, 2, Some(2))?;
-    run::complete_step(
-        &database,
-        step.id,
-        &serde_json::to_value(output).map_err(|e| RunError::StoredData(e.to_string()))?,
-    )?;
-    Ok(())
+    active()?;
+    if watchlist {
+        watchlist_sync::gaps_after_refresh(database, selected, &mut output)
+            .map_err(RunError::StoredData)?;
+    }
+    run::update_progress(database, step_id, total, Some(total))?;
+    Ok(output)
 }
 
 #[cfg(test)]

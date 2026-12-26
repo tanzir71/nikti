@@ -178,7 +178,17 @@ pub fn resolve(database: &Database, thread_id: Uuid, input: &str) -> Result<Reso
         && (!subject.metrics.is_empty() || !subject.concepts.is_empty());
     let conceptual_followup = points_back && conceptual_state && frame.entities.is_empty();
     let education = is_education(&normalized) || conceptual_followup;
-    let ambiguous_subject = frame.entities.len() > 1 && !is_comparative(&normalized);
+    // A request about the connection between two named companies needs both
+    // endpoints. Do not force the user to choose one and discard the other.
+    let comparison = is_comparative(&normalized);
+    let relationship =
+        !comparison && frame.entities.len() == 2 && asks_about_relationship(&normalized);
+    if relationship {
+        frame.intent = Intent::Relationships;
+    } else if comparison && frame.entities.len() == 2 {
+        frame.intent = Intent::Compare;
+    }
+    let ambiguous_subject = frame.entities.len() > 1 && !comparison && !relationship;
     let unresolved_subject = frame.entities.is_empty()
         && !national_scope
         && (current_data
@@ -407,39 +417,66 @@ fn offered<T: Clone>(id: &str, prefix: char, values: &[T]) -> Option<T> {
     values.get(index.checked_sub(1)?).cloned()
 }
 
-fn catalogue_matches(database: &Database, input: &str) -> Result<Vec<String>, String> {
-    let haystack = words(input);
+pub(super) fn catalogue_matches(database: &Database, input: &str) -> Result<Vec<String>, String> {
     database
-        .with_connection(|connection| {
-            let mut statement = connection
-                .prepare("SELECT canonical_name,aliases FROM entities WHERE kind='company'")?;
-            let rows = statement
-                .query_map(params![], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
-        })
+        .with_connection(|connection| catalogue_names(connection, input))
         .map_err(|error| error.to_string())
-        .map(|rows| {
-            let mut found = rows
-                .into_iter()
-                .filter_map(|(name, encoded)| {
-                    let aliases: Vec<String> = serde_json::from_str(&encoded).unwrap_or_default();
-                    std::iter::once(name.as_str())
-                        .chain(aliases.iter().map(String::as_str))
-                        .any(|candidate| {
-                            let candidate = words(candidate);
-                            candidate.chars().count() >= 2
-                                && format!(" {haystack} ").contains(&format!(" {candidate} "))
-                        })
-                        .then_some(name)
-                })
-                .collect::<Vec<_>>();
-            found.sort();
-            found.dedup();
-            found
-        })
+}
+
+pub(super) fn catalogue_names(
+    connection: &rusqlite::Connection,
+    input: &str,
+) -> rusqlite::Result<Vec<String>> {
+    let haystack = format!(" {} ", words(input));
+    // Numeric tickers can also be periods or amounts. Only treat a symbol
+    // as a company when it was explicitly marked as a mention.
+    let symbols = input
+        .split_whitespace()
+        .filter_map(|token| token.strip_prefix('@'))
+        .map(|token| token.trim_end_matches(['.', ',', '?', '!', '،', '؟', ')']))
+        .filter(|symbol| !symbol.is_empty())
+        .collect::<Vec<_>>();
+    let mut statement = connection.prepare(
+        "SELECT canonical_name,aliases,CAST(json_extract(ids,'$.name_ar') AS TEXT),
+                CAST(json_extract(ids,'$.ticker') AS TEXT),
+                CAST(json_extract(ids,'$.symbol') AS TEXT),
+                CAST(json_extract(ids,'$.tadawul_symbol') AS TEXT)
+         FROM (SELECT canonical_name,aliases,
+                      CASE WHEN json_valid(external_ids) THEN external_ids ELSE '{}' END AS ids
+               FROM entities WHERE kind='company')",
+    )?;
+    let mut found = Vec::new();
+    let mut rows = statement.query(params![])?;
+    while let Some(row) = rows.next()? {
+        let name = row.get::<_, String>(0)?;
+        let aliases: Vec<String> =
+            serde_json::from_str(&row.get::<_, String>(1)?).unwrap_or_default();
+        let arabic = row.get::<_, Option<String>>(2)?;
+        let mentioned = std::iter::once(name.as_str())
+            .chain(aliases.iter().map(String::as_str))
+            .chain(arabic.as_deref())
+            .any(|candidate| {
+                let candidate = words(candidate);
+                candidate.chars().count() >= 2 && haystack.contains(&format!(" {candidate} "))
+            });
+        if mentioned {
+            found.push(name);
+        } else if !symbols.is_empty() {
+            for column in 3_usize..=5 {
+                if let Some(id) = row.get::<_, Option<String>>(column)?
+                    && symbols
+                        .iter()
+                        .any(|symbol| symbol.eq_ignore_ascii_case(&id))
+                {
+                    found.push(name);
+                    break;
+                }
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    Ok(found)
 }
 
 fn carry_entities(
@@ -706,10 +743,45 @@ fn is_education(value: &str) -> bool {
     ) || (value.starts_with("can ") && contains_phrase(value, &["be"]))
 }
 
-fn is_comparative(value: &str) -> bool {
+pub(super) fn asks_about_relationship(value: &str) -> bool {
     contains_phrase(
         value,
-        &["compare", "versus", "vs", "against", "peers", "قارن"],
+        &[
+            "relationship",
+            "relationships",
+            "relate to",
+            "related to",
+            "related party",
+            "linked to",
+            "connected to",
+            "ownership",
+            "subsidiary",
+            "supplier",
+            "customer",
+            "counterparty",
+            "العلاقة بين",
+            "علاقة",
+            "ملكية",
+        ],
+    )
+}
+
+pub(super) fn is_comparative(value: &str) -> bool {
+    contains_phrase(
+        value,
+        &[
+            "compare",
+            "comparison",
+            "versus",
+            "vs",
+            "against",
+            "peers",
+            "difference between",
+            "side by side",
+            "قارن",
+            "مقارنة",
+            "الفرق بين",
+        ],
     )
 }
 
@@ -758,6 +830,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved.route_hint, RouteHint::Meta);
+    }
+
+    #[test]
+    fn named_relationship_and_comparison_ideas_keep_both_companies() {
+        let db = Database::open_in_memory().unwrap();
+        db.with_connection(|conn| {
+            conn.execute_batch(
+                "INSERT INTO entities(id,kind,canonical_name,aliases,in_portfolio) VALUES
+                ('a','company','North Works','[]',1),
+                ('b','company','South Glass','[]',1);",
+            )
+        })
+        .unwrap();
+        let thread_id = thread(&db);
+        for (prompt, intent) in [
+            (
+                "What changed for North Works and how does it relate to South Glass?",
+                Intent::Relationships,
+            ),
+            (
+                "Show the group relationship between South Glass and North Works, then summarize fresh evidence.",
+                Intent::Relationships,
+            ),
+            (
+                "A comparison of North Works and South Glass.",
+                Intent::Compare,
+            ),
+            ("ما الفرق بين North Works و South Glass؟", Intent::Compare),
+        ] {
+            let result = resolve(&db, thread_id, prompt).unwrap();
+            assert_eq!(result.route_hint, RouteHint::Research, "{prompt}");
+            assert_eq!(result.frame.intent, intent, "{prompt}");
+            assert_eq!(result.frame.entities, vec!["North Works", "South Glass"]);
+        }
+        let unclear = resolve(
+            &db,
+            thread_id,
+            "Show revenue for North Works or South Glass.",
+        )
+        .unwrap();
+        assert_eq!(unclear.route_hint, RouteHint::Clarify);
     }
 
     #[test]

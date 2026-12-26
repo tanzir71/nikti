@@ -232,7 +232,7 @@ pub fn compare_exact(
     }
 }
 
-fn parse_exact_decimal(value: &str) -> Result<Decimal, ToolError> {
+pub(super) fn parse_exact_decimal(value: &str) -> Result<Decimal, ToolError> {
     let trimmed = value.trim();
     let parenthesized = trimmed.starts_with('(') && trimmed.contains(')');
     let numeric = trimmed

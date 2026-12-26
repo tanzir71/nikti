@@ -215,8 +215,12 @@ fn evidence_identity(card: &EvidenceCard) -> String {
         },
         |citation| {
             format!(
-                "{}:{}:{:?}",
-                citation.document_id, citation.page, citation.bbox
+                "{:?}:{:?}:{}:{:?}:{}",
+                citation.document_id,
+                citation.backend_record_id,
+                citation.page,
+                citation.bbox,
+                citation.record_as_of
             )
         },
     )
@@ -265,6 +269,67 @@ pub fn mark_suggested_display(
         }
         Ok(())
     })?;
+    Ok(())
+}
+
+/// Store a verified first answer and all its local evidence in the caller's
+/// transaction, so the review cannot outlive a failed source check.
+pub(crate) fn insert_review(
+    tx: &rusqlite::Transaction<'_>,
+    thread: &ThreadSummary,
+    result: &GroundedAnswer,
+    question: &str,
+    lead: &str,
+) -> rusqlite::Result<()> {
+    use crate::models::store::json_error;
+    let at = thread.updated_at.timestamp();
+    let key = thread.id.to_string();
+    tx.execute(
+        "INSERT INTO threads(id,title,kind,pinned,scope,period,created_by,created_at,updated_at)
+             VALUES(?1,?2,'review',0,?3,?4,'local-user',?5,?5)",
+        params![key, thread.title, thread.scope, thread.period, at],
+    )?;
+    for card in &result.cards {
+        if let Some(cite) = &card.citation {
+            tx.execute(
+                    "INSERT OR IGNORE INTO thread_documents(thread_id,document_id,attached_at) VALUES(?1,?2,?3)",
+                    params![key, cite.document_id, at],
+                )?;
+        }
+    }
+    let response = Uuid::new_v4().to_string();
+    let statement = result
+        .claims
+        .iter()
+        .map(|claim| {
+            let mut line = claim.text.as_str().to_owned();
+            for (key, value) in &claim.figures {
+                line = line.replace(&format!("{{{key}}}"), value);
+            }
+            line
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    tx.execute(
+        "INSERT INTO thread_messages(id,thread_id,ordinal,role,content,created_at)
+             VALUES(?1,?2,0,'user',?3,?4),(?5,?2,1,'assistant',?6,?4)",
+        params![
+            Uuid::new_v4().to_string(),
+            key,
+            question,
+            at,
+            response,
+            format!("{lead}{statement}")
+        ],
+    )?;
+    tx.execute(
+        "INSERT INTO thread_message_grounding(message_id,grounding,created_at) VALUES(?1,?2,?3)",
+        params![
+            response,
+            serde_json::to_string(&result).map_err(json_error)?,
+            at
+        ],
+    )?;
     Ok(())
 }
 
@@ -634,7 +699,9 @@ pub fn conversation_context(
                 });
             }
             let include_documents = deep_research || query_requests_filing_evidence(&latest_query);
-            let mut portfolio_entities = Vec::new();
+            let named = super::resolve_turn::catalogue_names(connection, &latest_query)?;
+            let inventory = query_requests_portfolio_inventory(&latest_query);
+            let mut mentioned_company_ids = BTreeSet::new();
             let mut entities = connection.prepare(
                 "SELECT entity.id, entity.canonical_name, entity.aliases
                  FROM entities entity
@@ -649,20 +716,20 @@ pub fn conversation_context(
                 ))
             })? {
                 let (id, name, entity_aliases) = row?;
-                if company_matches_query(&name, &latest_query)
-                    || aliases_match_query(&entity_aliases, &latest_query)
-                    || query_requests_portfolio_inventory(&latest_query)
-                {
+                let mentioned = if named.is_empty() {
+                    company_matches_query(&name, &latest_query)
+                        || aliases_match_query(&entity_aliases, &latest_query)
+                } else {
+                    named.contains(&name)
+                };
+                if mentioned || (inventory && named.is_empty()) {
                     let _ = writeln!(context, "Company: {name} [id:{id}]");
-                    portfolio_entities.push((id, name));
+                }
+                if mentioned {
+                    mentioned_company_ids.insert(id);
                 }
             }
 
-            let mentioned_company_ids = portfolio_entities
-                .iter()
-                .filter(|(_, company)| company_matches_query(company, &latest_query))
-                .map(|(id, _)| id.clone())
-                .collect::<BTreeSet<_>>();
             let mut facts = connection.prepare(
                 "SELECT company_id, canonical_name, metric, period, value, unit,
                         source_document_id, source_page, analyst_source
@@ -742,18 +809,27 @@ pub fn conversation_context(
             }
 
             if query_requests_relationships(&latest_query) {
+                // Restrict both endpoints before the limit so unrelated links cannot
+                // crowd out a named pair. A single issuer can appear on either side.
+                let scope = serde_json::json!(named).to_string();
                 let mut edges = connection.prepare(
-                "SELECT source.canonical_name, edge.kind, target.canonical_name,
+                "WITH requested(name) AS (SELECT value FROM json_each(?1))
+                 SELECT source.canonical_name, edge.kind, target.canonical_name,
                         edge.period, edge.value, edge.unit,
                         edge.source_document_id, edge.source_page
                  FROM edges edge
                  JOIN entities source ON source.id = edge.src
                  JOIN entities target ON target.id = edge.dst
-                 WHERE source.in_portfolio = 1 OR target.in_portfolio = 1
+                 JOIN documents document ON document.id = edge.source_document_id
+                 WHERE (source.in_portfolio = 1 OR target.in_portfolio = 1)
+                   AND document.stale = 0 AND edge.extraction_method != 'model_extracted'
+                   AND (?2 = 0 OR source.canonical_name IN requested OR target.canonical_name IN requested)
+                   AND (?2 < 2 OR (source.canonical_name IN requested AND target.canonical_name IN requested
+                                    AND source.canonical_name != target.canonical_name))
                  ORDER BY source.canonical_name COLLATE NOCASE, edge.period DESC
                  LIMIT 180",
             )?;
-                for row in edges.query_map([], |row| {
+                for row in edges.query_map(params![scope, named.len() as i64], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -980,7 +1056,7 @@ fn company_matches_query(company: &str, query: &str) -> bool {
             token.chars().count() >= 4
                 && !matches!(
                     *token,
-                    "company" | "group" | "holding" | "saudi" | "arabian"
+                    "company" | "group" | "holding" | "saudi" | "arabian" | "example"
                 )
         })
         .collect::<Vec<_>>();
@@ -1116,7 +1192,7 @@ fn context_source_key(line: &str) -> Option<String> {
 }
 
 fn query_requests_local_context(query: &str, deep_research: bool) -> bool {
-    if deep_research {
+    if deep_research || query_requests_relationships(query) {
         return true;
     }
     let query = normalize_search_text(query);
@@ -1162,16 +1238,8 @@ fn query_requests_filing_evidence(query: &str) -> bool {
 
 fn query_requests_relationships(query: &str) -> bool {
     let query = normalize_search_text(query);
-    [
-        "relationship",
-        "related",
-        "counterparty",
-        "party",
-        "supplier",
-        "customer",
-    ]
-    .iter()
-    .any(|token| query.split_whitespace().any(|part| part == *token))
+    super::resolve_turn::asks_about_relationship(&query)
+        || query.split_whitespace().any(|token| token == "related")
 }
 
 fn query_requests_portfolio_inventory(query: &str) -> bool {
@@ -1539,6 +1607,44 @@ mod tests {
         append_message(&database, thread.id, ThreadMessageRole::User, "Hello there").unwrap();
         let context = conversation_context(&database, thread.id, 1_000, false).unwrap();
         assert!(context.text.is_empty());
+    }
+
+    #[test]
+    fn relationship_context_respects_named_companies_and_aliases() {
+        let database = Database::open_in_memory().unwrap();
+        let thread = create(&database, input("Suppliers")).unwrap();
+        database
+            .with_connection(|connection| {
+                connection.execute_batch(
+                    r#"INSERT INTO entities(id,kind,canonical_name,aliases,in_portfolio) VALUES
+                        ('a','company','Example Meridian Materials','[]',1),
+                        ('b','company','Example Horizon Logistics','["EHL"]',1),
+                        ('c','company','Example Cedar Retail','[]',1);
+                    INSERT INTO documents(id,source,content_hash) VALUES('note','local','abc');
+                    INSERT INTO edges(src,dst,kind,confidence,extraction_method,backend_record_id,
+                        source_document_id,source_page,source_bbox,fetched_at) VALUES
+                        ('b','a','supplier',1,'deterministic','wanted','note',1,'{}',1),
+                        ('a','c','supplier',1,'deterministic','elsewhere','note',1,'{}',2),
+                        ('a','b','supplier',1,'model_extracted','pending','note',1,'{}',3);"#,
+                )
+            })
+            .unwrap();
+        append_message(
+            &database,
+            thread.id,
+            ThreadMessageRole::User,
+            "What is the relationship between Example Meridian Materials and EHL?",
+        )
+        .unwrap();
+        let context = conversation_context(&database, thread.id, 2_000, false).unwrap();
+        assert!(context.text.contains("Company: Example Horizon Logistics"));
+        assert!(
+            context
+                .text
+                .contains("Example Horizon Logistics | supplier | Example Meridian Materials")
+        );
+        assert_eq!(context.text.matches("Relationship:").count(), 1);
+        assert!(!context.text.contains("Example Cedar Retail"));
     }
 
     #[test]

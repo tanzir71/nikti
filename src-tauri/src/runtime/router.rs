@@ -870,7 +870,7 @@ pub fn frame(input: &str, thread_scope: &str) -> IntentFrame {
     }
 }
 
-fn metric_ids(value: &str) -> Vec<MetricId> {
+pub(super) fn metric_ids(value: &str) -> Vec<MetricId> {
     let definitions = [
         (
             MetricId::Revenue,
@@ -955,7 +955,7 @@ fn country_ids(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn period_tokens(input: &str) -> Vec<String> {
+pub(super) fn period_tokens(input: &str) -> Vec<String> {
     regex::Regex::new(r"(?i)\b(?:FY|Q[1-4]\s*|H[12]\s*)?20\d{2}|\bLATEST\b")
         .expect("period regex")
         .find_iter(input)

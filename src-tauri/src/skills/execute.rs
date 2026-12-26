@@ -452,7 +452,7 @@ pub fn revise_document(
     )
 }
 
-fn persist_document_revision(
+pub(crate) fn persist_document_revision(
     database: &Database,
     app_data_dir: &Path,
     previous: &Artifact,

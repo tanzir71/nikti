@@ -1,8 +1,8 @@
 import type { ArtifactKind, DocumentDepth, DocumentLanguage, DocumentPaper, DocumentTemplateId, FollowUpAction } from '@contracts/index';
 import { FileText, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { CompanyMentionPicker, mentionFragment } from '@/components/threads/company-mention-picker';
+import { useCompanyMentions } from '@/components/threads/company-mention-picker';
 import type { DocumentPlanInfo, PlannedDocumentNode } from '@/lib/ipc';
 
 export interface StartReportRequest {
@@ -39,10 +39,14 @@ export function CreateReportDialog({ entityId, modelReady = false, onClose, onCo
   const [periodStart, setPeriodStart] = useState('');
   const [periodEnd, setPeriodEnd] = useState('');
   const [plan, setPlan] = useState<DocumentPlanInfo | null>(null);
-  const companyRef = useRef<HTMLInputElement>(null);
-  const peerRef = useRef<HTMLInputElement>(null);
-  const mention = mentionFragment(company, companyRef.current?.selectionStart ?? company.length);
-  const peerMention = mentionFragment(peerInput, peerRef.current?.selectionStart ?? peerInput.length);
+  const mention = useCompanyMentions(company, entity => {
+    setCompany(`@${entity.name}`);
+    setSelectedEntityId(entity.id);
+  });
+  const peerMention = useCompanyMentions(peerInput, entity => {
+    setPeers(current => current.some(peer => peer.id === entity.id) ? current : [...current, entity]);
+    setPeerInput('');
+  });
   useEffect(() => {
     if (!onPlan) { setPlan(null); return; }
     let active = true;
@@ -68,7 +72,15 @@ export function CreateReportDialog({ entityId, modelReady = false, onClose, onCo
         <h2 id="create-report-title">Create report</h2>
         <p>Plan first, then create a deterministic draft from verified evidence.</p>
         <div className="create-report-fields">
-          <label className="create-report-company">Company<input ref={companyRef} value={company} onChange={(event) => { setCompany(event.target.value); setSelectedEntityId(null); }} placeholder="Type @ to choose a company" />{mention && <CompanyMentionPicker query={mention.query} onSelect={(entity) => { setCompany(`@${entity.name}`); setSelectedEntityId(entity.id); }} />}</label>
+          <label className="create-report-company">Company
+            <input {...mention.field} value={company} onKeyDown={mention.keyDown}
+              onChange={event => {
+                mention.track(event);
+                setCompany(event.target.value);
+                setSelectedEntityId(null);
+              }} placeholder="Type @ to choose a company" />
+            {mention.picker}
+          </label>
           <label>Template<select value={template} onChange={(event) => setTemplate(event.target.value as DocumentTemplateId)}><option value="integrity_review">Integrity review</option><option value="investment_memo">Investment memo</option><option value="credit_memo">Credit memo</option><option value="ic_paper">IC paper</option><option value="company_brief">Company brief</option><option value="portfolio_one_pager">Portfolio one-pager</option><option value="surveillance_report">Surveillance report</option><option value="red_flag_checklist">Red-flag checklist</option><option value="check_report">Check report</option><option value="market_brief">Market brief</option><option value="board_deck">Board deck</option><option value="data_appendix">Data appendix</option></select></label>
           <label>Depth<select value={depth} onChange={(event) => setDepth(event.target.value as DocumentDepth)}><option value="brief">Brief</option><option value="standard">Standard</option><option value="full">Full</option><option value="exhaustive">Exhaustive</option></select></label>
         </div>
@@ -80,7 +92,15 @@ export function CreateReportDialog({ entityId, modelReady = false, onClose, onCo
             <label>Language<select value={language} onChange={(event) => setLanguage(event.target.value as DocumentLanguage)}><option value="en">English</option><option value="ar">Arabic</option><option value="bilingual">Bilingual</option></select></label>
             <label>Paper<select value={paper} onChange={(event) => setPaper(event.target.value as DocumentPaper)}><option value="a4">A4</option><option value="letter">Letter</option></select></label>
             <label>Classification<input value={classification} onChange={(event) => setClassification(event.target.value)} /></label>
-            <label className="create-report-company">Peers<input ref={peerRef} value={peerInput} onChange={(event) => setPeerInput(event.target.value)} placeholder="Type @ to add peers" />{peerMention && <CompanyMentionPicker query={peerMention.query} onSelect={(entity) => { setPeers((current) => current.some((peer) => peer.id === entity.id) ? current : [...current, entity]); setPeerInput(''); }} />}{peers.length > 0 && <span className="create-report-peer-list">{peers.map((peer) => <button key={peer.id} type="button" onClick={() => setPeers((current) => current.filter((item) => item.id !== peer.id))}>{peer.name} ×</button>)}</span>}</label>
+            <label className="create-report-company">Peers
+              <input {...peerMention.field} value={peerInput} onKeyDown={peerMention.keyDown}
+                onChange={event => {
+                  peerMention.track(event);
+                  setPeerInput(event.target.value);
+                }} placeholder="Type @ to add peers" />
+              {peerMention.picker}
+              {peers.length > 0 && <span className="create-report-peer-list">{peers.map((peer) => <button key={peer.id} type="button" onClick={() => setPeers((current) => current.filter((item) => item.id !== peer.id))}>{peer.name} ×</button>)}</span>}
+            </label>
             <fieldset className="create-report-periods"><legend>Period range</legend><label>From<input value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} placeholder="FY2022" /></label><label>To<input value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} placeholder="FY2024" /></label></fieldset>
             <label className="create-report-check" title={modelReady ? 'Runs after the deterministic draft; every slot is verified before it is accepted.' : 'Needs a configured, ready model. The deterministic report remains available.'}><input type="checkbox" checked={improveWording} disabled={!modelReady} onChange={(event) => setImproveWording(event.target.checked)} />Improve wording with the model · {modelReady ? `about ${enrichmentMinutes} min` : 'model not ready'}</label>
           </div>

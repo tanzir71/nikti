@@ -1,131 +1,483 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { desktop as invoke } from '@/lib/ipc';
+import { ArrowRight, Check, Folder, GlobeLock } from 'lucide-react';
 import { PRODUCT_NAME } from '@/brand';
+import { modelDetail, type ModelCheck } from './model-status';
+import { BrandWordmark, Button, Toggle } from '@/ui';
+import { getInferenceConfiguration } from '@/lib/ipc';
+import type { InferenceStatus } from '@contracts/index';
 import {
-  ArrowRight,
-  BrainCircuit,
-  Check,
-  CircleDashed,
-  Database,
-  MessageSquareText,
-  RefreshCcw,
-  X,
-} from 'lucide-react';
-import { useEffect } from 'react';
+  asChoices,
+  chooseFolder,
+  initialChoices,
+  packs,
+  readNetwork,
+  saveNetwork,
+  setPack,
+  switchFolder,
+  workspaceInfo,
+  type LocalServer,
+} from '@/modules/settings/data';
 
-import type { InferenceStatus, Readiness } from '@contracts/index';
+type Props = {
+  cachedStatus?: ModelCheck;
+  onDone: (sample: boolean) => Promise<void>;
+  onClose?: () => void;
+};
+const options = ['LM Studio', 'Ollama', 'Another address', 'No model'];
 
-interface OnboardingDialogProps {
-  readiness: Readiness | null;
-  inference: InferenceStatus;
-  checking: boolean;
-  quickChecksEnabled: boolean;
-  onQuickChecksChange: (enabled: boolean) => void;
-  onConfigureModel: () => void;
-  onOpenSources: () => void;
-  onRecheck: () => void;
-  onDone: () => void;
-  onSkip: () => void;
-}
+export function OnboardingDialog({ onDone, onClose, cachedStatus }: Props) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [path, setPath] = useState('');
+  const [chosen, pick] = useState('');
+  const [provider, select] = useState('LM Studio');
+  const [choices, set] = useState(initialChoices);
+  const [address, enter] = useState('');
+  const [model, choose] = useState('');
+  const [managed, lock] = useState(false);
+  const [servers, list] = useState<LocalServer[]>([]);
+  const [contact, ask] = useState(false);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [ready, loaded] = useState(false);
+  const [warning, warn] = useState<number>();
+  const [probe, setProbe] = useState<ModelCheck | undefined>(cachedStatus);
+  const [needsChoice, setNeedsChoice] = useState(false);
+  const [configured, setConfigured] = useState(false);
+  const [attempt, retry] = useState(0);
 
-export function OnboardingDialog({
-  readiness,
-  inference,
-  checking,
-  quickChecksEnabled,
-  onQuickChecksChange,
-  onConfigureModel,
-  onOpenSources,
-  onRecheck,
-  onDone,
-  onSkip,
-}: OnboardingDialogProps) {
+  useLayoutEffect(() => {
+    const element = modal.current;
+    if (element?.showModal) element.showModal();
+    else element?.setAttribute('open', '');
+    return () => element?.close?.();
+  }, []);
+
   useEffect(() => {
-    const close = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') onSkip();
+    let live = true;
+    void Promise.all([
+      workspaceInfo(),
+      readNetwork(),
+      getInferenceConfiguration(),
+    ])
+      .then(([workspace, data, inference]) => {
+        if (!live) return;
+        setPath(workspace.path);
+        lock(inference.managed);
+        if (data.started) {
+          setConfigured(true);
+          set(asChoices(data));
+        }
+        if (data.started || inference.managed) {
+          select(
+            !inference.model
+              ? 'No model'
+              : options.includes(inference.providerLabel ?? '')
+                ? inference.providerLabel!
+                : 'Another address',
+          );
+          enter(inference.baseUrl ?? '');
+          choose(inference.model ?? '');
+        }
+        loaded(true);
+      })
+      .catch(e => {
+        if (live) fail(String(e));
+      });
+    return () => {
+      live = false;
     };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [onSkip]);
-
-  const modelReady = inference.state === 'ready';
-  const hasEvidence = (readiness?.entityCount ?? 0) > 0 || (readiness?.indexedDocumentCount ?? 0) > 0;
-  const modelDetail = inferenceDetail(inference);
-  const modelAction = inference.state === 'unreachable' ? onRecheck : onConfigureModel;
-  const modelActionLabel = inference.state === 'unreachable' ? 'Check again' : 'Set up';
-
+  }, [attempt]);
+  const noModel = provider === 'No model';
+  async function start(sample: boolean) {
+    if (busy) return;
+    if (sample) {
+      wait(true);
+      try {
+        await onDone(true);
+      } catch (e) {
+        fail(String(e));
+      } finally {
+        wait(false);
+      }
+      return;
+    }
+    if (
+      choices.sources.includes('sec_edgar') &&
+      !choices.offline &&
+      !choices.contact.trim()
+    ) {
+      ask(true);
+      return;
+    }
+    if (
+      !choices.offline &&
+      provider === 'Another address' &&
+      (!address.trim() || !model.trim())
+    ) {
+      fail('Enter a model address and model ID, or choose No model.');
+      return;
+    }
+    wait(true);
+    fail('');
+    try {
+      const config =
+        choices.offline && !choices.contact.trim()
+          ? setPack(choices, 0, false)
+          : !choices.sources.includes('sec_edgar') && !configured
+            ? { ...choices, contact: '' }
+            : choices;
+      if (!managed && !noModel && !choices.offline) {
+        const {
+          servers: found,
+          status,
+          chooseModel,
+        } = await invoke<{
+          servers: LocalServer[];
+          status: InferenceStatus | null;
+          chooseModel?: boolean;
+        }>('setup_model', {
+          choices: config,
+          input: { baseUrl: address, model, providerLabel: provider },
+          acceptedContextLength: warning ?? null,
+        });
+        list(found);
+        setProbe(status ?? undefined);
+        if (chooseModel) {
+          choose('');
+          warn(undefined);
+          setNeedsChoice(true);
+          fail(
+            'Choose an installed model for ' +
+              provider +
+              ' or select No model.',
+          );
+          return;
+        }
+        if (!status) {
+          fail(
+            'No model found at ' +
+              provider +
+              '. Choose another server or No model.',
+          );
+          warn(undefined);
+          return;
+        }
+        if (status.model) choose(status.model);
+        if (status.state !== 'ready') {
+          fail(status.message);
+          warn(undefined);
+          return;
+        }
+        if (
+          warning !== status.contextLength &&
+          status.contextLength != null &&
+          status.contextLength < 8192
+        ) {
+          warn(status.contextLength);
+          return;
+        }
+      }
+      if (!managed && (noModel || choices.offline))
+        await invoke('disable_model');
+      await saveNetwork(config);
+      if (chosen && chosen !== path) {
+        await switchFolder(chosen);
+        return;
+      }
+      await onDone(false);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
   return (
-    <div className="onboarding-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onSkip();
-    }}>
-      <section className="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-        <button className="onboarding-close" type="button" onClick={onSkip} aria-label="Skip onboarding"><X /></button>
-        <span className="onboarding-eyebrow">QUICK START</span>
-        <h1 id="onboarding-title">Ready in under a minute</h1>
-        <p className="onboarding-intro">{PRODUCT_NAME} keeps calculations local, cites evidence, and shows what it could not verify.</p>
-
-        <ol className="onboarding-steps">
-          <li data-ready={modelReady}>
-            <span className="onboarding-step-icon"><BrainCircuit /></span>
-            <div>
-              <strong>Local model <small>{modelReady ? 'Ready' : 'Optional'}</small></strong>
-              <p>{modelDetail}</p>
+    <dialog
+      className="first-run"
+      aria-labelledby="setup-title"
+      ref={modal}
+      onCancel={event => {
+        event.preventDefault();
+        if (!busy) onClose?.();
+      }}
+    >
+      <div className="setup">
+        <BrandWordmark />
+        <header>
+          <h1 id="setup-title">Three choices, then you are in. No account.</h1>
+          <p>
+            {PRODUCT_NAME} runs on this computer. It needs a folder, a model and
+            the public sources you want. All three can be changed later in
+            Settings.
+          </p>
+        </header>
+        <div className="setup-cards">
+          <section>
+            <h2>
+              <span>1</span>Workspace folder
+            </h2>
+            <div className="setup-path">
+              <Folder />
+              <code title={chosen || path}>
+                {chosen || path || 'Opening workspace…'}
+              </code>
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void chooseFolder()
+                    .then(folder => {
+                      if (folder) pick(folder);
+                    })
+                    .catch(e => fail(String(e)))
+                }
+              >
+                Choose
+              </Button>
             </div>
-            {!modelReady && inference.state !== 'checking' && (
-              <button type="button" className="quiet-button" onClick={modelAction} disabled={checking}>
-                {inference.state === 'unreachable' ? <RefreshCcw /> : <CircleDashed />}
-                {checking ? 'Checking…' : modelActionLabel}
-              </button>
-            )}
-            {modelReady && <Check className="onboarding-step-check" aria-label="Ready" />}
-          </li>
-          <li data-ready={hasEvidence}>
-            <span className="onboarding-step-icon"><Database /></span>
-            <div>
-              <strong>Add evidence <small>{hasEvidence ? 'Ready' : 'Next'}</small></strong>
-              <p>{hasEvidence
-                ? `${readiness?.entityCount ?? 0} entities · ${readiness?.indexedDocumentCount ?? 0} indexed documents`
-                : 'Attach a PDF or XLSX to a new thread, or browse public sources.'}</p>
+            <p>Your workspace holds these files.</p>
+            {[
+              'The database and search index',
+              'Documents you import',
+              'Call recordings and transcripts',
+              'Reports and their receipts',
+            ].map(label => (
+              <div key={label} className="setup-item">
+                <Check />
+                {label}
+              </div>
+            ))}
+            <small>
+              {chosen
+                ? 'Start restarts the app and copies your workspace. The previous folder is kept.'
+                : 'Back it up like any other folder.'}
+            </small>
+          </section>
+          <section>
+            <h2>
+              <span>2</span>Model
+            </h2>
+            {options.map((name, i) => {
+              const result = servers.find(s => s.provider === name);
+              const checked = choices.offline ? i === 3 : provider === name;
+              const detail =
+                i < 2
+                  ? modelDetail(name, checked ? model : '', result, probe)
+                  : i === 2
+                    ? 'Any OpenAI-compatible server on this machine or your network.'
+                    : 'Checks, search, tables and reports work without one.';
+              const showSelect =
+                checked &&
+                result &&
+                result.models.length > 0 &&
+                (needsChoice || result.models.length > 1);
+              return (
+                <div
+                  key={name}
+                  data-checked={checked}
+                  data-unavailable={Boolean(
+                    (result && !result.models.length) ||
+                      (checked &&
+                        probe?.providerLabel === name &&
+                        model === probe.model &&
+                        (probe.state === 'incompatible' ||
+                          probe.state === 'unreachable' ||
+                          warning != null)),
+                  )}
+                  className="setup-option"
+                >
+                  <label>
+                    <input
+                      type="radio"
+                      name="provider"
+                      checked={checked}
+                      disabled={!ready || busy || managed || choices.offline}
+                      onChange={() => {
+                        select(name);
+                        choose(
+                          result?.models.length === 1
+                            ? result.models[0].id
+                            : '',
+                        );
+                        setNeedsChoice((result?.models.length ?? 0) > 1);
+                        warn(undefined);
+                        fail('');
+                      }}
+                    />
+                    <span>
+                      {name}
+                      {checked && i < 2 && model ? ' · ' + model : ''}
+                      <small>{detail}</small>
+                    </span>
+                  </label>
+                  {checked && i === 2 && (
+                    <>
+                      <input
+                        placeholder="http://localhost:8000/v1"
+                        disabled={busy || managed}
+                        value={address}
+                        aria-label="Server address"
+                        onChange={e => {
+                          enter(e.target.value);
+                          warn(undefined);
+                        }}
+                      />
+                      <input
+                        aria-label="Model ID"
+                        placeholder="Model ID"
+                        disabled={busy || managed}
+                        value={model}
+                        onChange={e => {
+                          choose(e.target.value);
+                          warn(undefined);
+                        }}
+                      />
+                    </>
+                  )}
+                  {showSelect && result && (
+                    <select
+                      aria-label="Installed model"
+                      autoFocus={needsChoice}
+                      disabled={busy || managed}
+                      value={model}
+                      onChange={e => {
+                        choose(e.target.value);
+                        setNeedsChoice(false);
+                        fail('');
+                        warn(undefined);
+                      }}
+                    >
+                      <option value="" disabled>
+                        Choose a model
+                      </option>
+                      {result.models.map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}
+                          {m.context != null
+                            ? ' · ' + m.context.toLocaleString() + ' tokens'
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+            {managed && <small>Model configured by the environment.</small>}
+          </section>
+          <section>
+            <h2>
+              <span>3</span>Public sources
+            </h2>
+            {packs.map((pack, i) => (
+              <div key={pack.name} className="setup-source">
+                <div>
+                  {pack.name}
+                  <small>{pack.detail}</small>
+                </div>
+                <Toggle
+                  hideLabel
+                  label={pack.name}
+                  disabled={!ready || busy || choices.offline}
+                  checked={
+                    !choices.offline &&
+                    pack.ids.some(id => choices.sources.includes(id))
+                  }
+                  onChange={enabled => {
+                    set(setPack(choices, i, enabled));
+                    if (!i) ask(enabled);
+                  }}
+                />
+              </div>
+            ))}
+            <div className="setup-offline">
+              <GlobeLock />
+              Stay fully offline
+              <Toggle
+                hideLabel
+                label="Stay fully offline"
+                checked={choices.offline}
+                disabled={!ready || busy}
+                onChange={offline => {
+                  set({ ...choices, offline });
+                  warn(undefined);
+                  fail('');
+                }}
+              />
             </div>
-            {!hasEvidence && <button type="button" className="quiet-button" onClick={onOpenSources}>Browse sources</button>}
-            {hasEvidence && <Check className="onboarding-step-check" aria-label="Ready" />}
-          </li>
-          <li data-ready="true">
-            <span className="onboarding-step-icon"><MessageSquareText /></span>
-            <div>
-              <strong>Ask or run surveillance</strong>
-              <p>Start with a question. Every answer keeps its sources, outputs, and gaps together.</p>
-            </div>
-          </li>
-        </ol>
-
-        <label className="quick-check-toggle">
-          <input
-            type="checkbox"
-            checked={quickChecksEnabled}
-            onChange={(event) => onQuickChecksChange(event.target.checked)}
-          />
-          <span><strong>Quick checks</strong><small>Run locally and remind me only when something needs attention.</small></span>
-        </label>
-
+            {contact &&
+              !choices.offline &&
+              choices.sources.includes('sec_edgar') && (
+                <label className="setup-contact">
+                  SEC contact email
+                  <input
+                    autoFocus
+                    type="email"
+                    disabled={busy || !choices.sources.includes('sec_edgar')}
+                    value={choices.contact}
+                    onChange={e => set({ ...choices, contact: e.target.value })}
+                  />
+                  <small>
+                    The SEC requires a contact in its request header. It stays
+                    here and goes only to sec.gov.
+                  </small>
+                </label>
+              )}
+          </section>
+        </div>
+        {(warning != null || error) && (
+          <p role="alert">
+            {error ||
+              'The model context is ' +
+                warning?.toLocaleString() +
+                ' tokens. Set it to at least 8,192 for longer documents, or continue with this limit.'}
+          </p>
+        )}
+        {!ready && error && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              fail('');
+              retry(previous => previous + 1);
+            }}
+          >
+            Retry loading settings
+          </Button>
+        )}
         <footer>
-          <button type="button" className="onboarding-skip" onClick={onSkip}>Skip</button>
-          <button type="button" className="onboarding-primary" onClick={onDone}>Start using {PRODUCT_NAME} <ArrowRight /></button>
+          <span className="type-mono-meta">
+            No telemetry · No background update checks
+          </span>
+          {onClose && (
+            <Button variant="ghost" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            onClick={() => void start(true)}
+            disabled={busy}
+          >
+            Open the sample workspace
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void start(false)}
+            disabled={
+              !ready || busy || (needsChoice && !model && !choices.offline)
+            }
+          >
+            <ArrowRight aria-hidden="true" />
+            {busy
+              ? 'Starting…'
+              : warning != null
+                ? 'Continue'
+                : chosen
+                  ? 'Start and restart'
+                  : 'Start'}
+          </Button>
         </footer>
-      </section>
-    </div>
+      </div>
+    </dialog>
   );
-}
-
-function inferenceDetail(inference: InferenceStatus) {
-  if (inference.state === 'ready') {
-    return `${inference.providerLabel ?? 'Local provider'} · ${inference.model ?? 'Model ready'}`;
-  }
-  if (inference.state === 'checking') return 'Checking the configured model…';
-  if (inference.state === 'unreachable' && inference.providerLabel?.toLowerCase().includes('lm studio')) {
-    return `Open LM Studio, load ${inference.model ?? 'your model'}, then enable Start server in Developer.`;
-  }
-  if (inference.state === 'unreachable') {
-    return `Start ${inference.providerLabel ?? 'the configured provider'} and load ${inference.model ?? 'your model'}.`;
-  }
-  if (inference.state === 'incompatible') return inference.message;
-  return 'Connect LM Studio or Ollama for narration and model-assisted extraction.';
 }

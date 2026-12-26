@@ -1,7 +1,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub const CURRENT_VERSION: i64 = 1;
-pub const REFERENCE_VERSION: i64 = 1;
+pub const CURRENT_VERSION: i64 = 7;
+pub const REFERENCE_VERSION: i64 = 7;
 
 fn invalid(detail: impl Into<String>) -> rusqlite::Error {
     rusqlite::Error::InvalidParameterName(format!(
@@ -252,7 +252,7 @@ const PORTFOLIO_TABLES: &[(&str, &[&str])] = &[
 
 fn checked_version(connection: &Connection, current: i64) -> rusqlite::Result<i64> {
     let version = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version != 0 && version != current {
+    if !(0..=current).contains(&version) {
         return Err(invalid(format!("unsupported version {version}")));
     }
     if version == 0
@@ -268,6 +268,9 @@ fn checked_version(connection: &Connection, current: i64) -> rusqlite::Result<i6
 pub fn reference_version(connection: &Connection) -> rusqlite::Result<i64> {
     let version = checked_version(connection, REFERENCE_VERSION)?;
     if version != 0 {
+        if version >= 7 {
+            require(connection, "network_log", &["duration_ms"])?;
+        }
         require(connection, "response_cache", &["cache_key"])?;
         require(connection, "fetch_log", &["source_id", "url"])?;
         require(connection, "documents", &["source_url"])?;
@@ -291,6 +294,29 @@ pub fn migration_version(connection: &Connection) -> rusqlite::Result<i64> {
     let version = checked_version(connection, CURRENT_VERSION)?;
     if version == 0 {
         return Ok(0);
+    }
+    if version >= 7 {
+        require(connection,"pilot_approvals",&["session_id","action","url","decision","consumed"])?;
+        require(connection,"pilot_sessions",&["goal","phase","plan"])?;
+    }
+    if version >= 6 {
+        require(connection,"calls",&["kind","status","plan_hash","consent_at"])?;
+        require(connection,"call_turns",&["call_id","start_ms","end_ms","text"])?;
+    }
+    if version >= 5 {
+        require(connection,"workflow_versions",&["workflow_id","version","definition"])?;
+        require(connection,"workflow_runs",&["workflow_id","status","output"])?;
+    }
+    if version >= 4 {
+        require(connection, "file_insights", &["document_id", "content_hash", "figure", "page"])?;
+        require(connection, "watch_folders", &["id", "directory"])?;
+    }
+    if version >= 3 {
+        require(connection, "resolution_decisions", &["ledger_id", "assessment", "decided_by"])?;
+        require(connection, "claim_tracking", &["ledger_id", "last_input", "status"])?;
+    }
+    if version >= 2 {
+        require(connection, "call_questions", &["id", "thread_id", "question", "created_at", "answered_at"])?;
     }
     for (table, columns) in PORTFOLIO_TABLES {
         require(connection, table, columns)?;

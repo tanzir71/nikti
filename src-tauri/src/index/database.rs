@@ -78,13 +78,33 @@ impl Database {
 
     fn migrate_reference(connection: &Connection) -> rusqlite::Result<()> {
         let transaction = connection.unchecked_transaction()?;
-        if schema::reference_version(&transaction)? == 0 {
+        let version=schema::reference_version(&transaction)?;
+        if version == 0 {
             transaction.execute_batch(include_str!("../../migrations/0001_reference.sql"))?;
+        }
+        if version < 2 {
+            transaction.execute_batch(include_str!("../../migrations/0002_reference.sql"))?;
+        }
+        if version < 3 {
+            transaction.execute_batch(include_str!("../../migrations/0003_reference.sql"))?;
+        }
+        if version < 4 {
+            transaction.execute_batch(include_str!("../../migrations/0004_reference.sql"))?;
+        }
+        if version < 5 {
+            transaction.execute_batch(include_str!("../../migrations/0005_reference.sql"))?;
+        }
+        if version < 6 {
+            transaction.execute_batch(include_str!("../../migrations/0006_reference.sql"))?;
+        }
+        if version < 7 {
+            transaction.execute_batch(include_str!("../../migrations/0007_reference.sql"))?;
             transaction.pragma_update(None, "user_version", schema::REFERENCE_VERSION)?;
         }
         crate::models::registry::seed(&transaction)?;
         crate::sources::registry::seed(&transaction)?;
         crate::coverage::register::seed_reachability(&transaction)?;
+        crate::egress::seed(&transaction)?;
         schema::reference_version(&transaction)?;
         Self::commit_schema(transaction)
     }
@@ -337,8 +357,27 @@ impl Database {
 
     fn migrate(connection: &Connection) -> rusqlite::Result<()> {
         let transaction = connection.unchecked_transaction()?;
-        if schema::migration_version(&transaction)? == 0 {
+        let version = schema::migration_version(&transaction)?;
+        if version == 0 {
             transaction.execute_batch(include_str!("../../migrations/0001_portfolio.sql"))?;
+        }
+        if version < 2 {
+            transaction.execute_batch(include_str!("../../migrations/0002_portfolio.sql"))?;
+        }
+        if version < 3 {
+            transaction.execute_batch(include_str!("../../migrations/0003_portfolio.sql"))?;
+        }
+        if version < 4 {
+            transaction.execute_batch(include_str!("../../migrations/0004_portfolio.sql"))?;
+        }
+        if version < 5 {
+            transaction.execute_batch(include_str!("../../migrations/0005_portfolio.sql"))?;
+        }
+        if version < 6 {
+            transaction.execute_batch(include_str!("../../migrations/0006_portfolio.sql"))?;
+        }
+        if version < 7 {
+            transaction.execute_batch(include_str!("../../migrations/0007_portfolio.sql"))?;
             transaction.pragma_update(None, "user_version", schema::CURRENT_VERSION)?;
         }
         crate::models::registry::seed(&transaction)?;

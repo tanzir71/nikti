@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkbenchPanel } from './workbench-panel';
+import { aggregateCards, cardIdentity } from '@/modules/threads/citations';
 import type { DocumentArtifactInfo } from '@/lib/ipc';
 
 vi.mock('@/components/evidence/evidence-pdf-preview', () => ({
@@ -141,7 +142,53 @@ describe('WorkbenchPanel', () => {
     expect(screen.getByText('2 turns')).toBeInTheDocument();
     expect(screen.queryByTestId('pdf-preview')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /ACME · revenue/ }));
-    expect(onSelect).toHaveBeenCalledWith({ kind: 'card', cardId: 'E1' });
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'card', cardId: cardIdentity(card) });
+  });
+
+  it('keeps a cited card compact until the reader opens its heading', () => {
+    const onSelect = vi.fn();
+    render(
+      <WorkbenchPanel messages={[message('m1')]} artifacts={[]}
+        selection={{ kind: 'card', cardId: cardIdentity(card), compact: true }}
+        onSelect={onSelect} onClose={vi.fn()} onArtifactsChanged={vi.fn()} />
+    );
+    const heading = screen.getByRole('button', { name: /ACME · revenue/ });
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(heading.closest('article')).toHaveClass('cited');
+    fireEvent.click(heading);
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'card', cardId: cardIdentity(card) });
+  });
+
+  it('keeps rejected evidence distinct from later citations and preserves turn numbers', () => {
+    const messages: ThreadMessage[] = [
+      { ...message('first'), grounding: null },
+      { ...message('question'), role: 'user', grounding: null },
+      {
+        ...message('rejected'),
+        grounding: {
+          ...grounding,
+          coverage: { ...grounding.coverage, cardsCited: 0, claimsAccepted: 0, claimsRejected: 1 },
+        },
+      },
+      message('verified'),
+    ];
+    expect(aggregateCards(messages).cards[0]?.turns).toEqual([
+      { id: 'rejected', number: 2, cited: false },
+      { id: 'verified', number: 3, cited: true },
+    ]);
+    render(
+      <WorkbenchPanel
+        messages={messages}
+        artifacts={[]}
+        selection={{ kind: 'card', cardId: cardIdentity(card) }}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onArtifactsChanged={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Considered in').nextElementSibling).toHaveTextContent('turn 2');
+    expect(screen.getByText('Cited in').nextElementSibling).toHaveTextContent('turn 3');
+    expect(screen.queryByRole('button', { name: 'turn 1' })).toBeNull();
   });
 
   it('opens artifact data and routes exact cells back to evidence', async () => {

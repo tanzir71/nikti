@@ -49,7 +49,7 @@ export function evidenceRows(cards: EvidenceCard[]) {
 }
 
 export function evidenceSummary(card: EvidenceCard) {
-  return card.summary.replace(/\{(V\d+)\}/g, (placeholder, key: string) => card.values[key] ?? placeholder);
+  return card.summary.replace(/\{([VD]\d+)\}/g, (placeholder, key: string) => card.values[key] ?? placeholder);
 }
 
 export function evidenceClipboardText(cards: EvidenceCard[]) {

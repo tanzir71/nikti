@@ -1,20 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Allow the main window to use system pickers, read files selected in a dialog and open web or email links.",
-  "windows": ["main"],
+  "description": "Allow the main window to use system pickers and read files selected in a dialog. Link approval is handled by the native core.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
     "dialog:allow-save",
-    "fs:allow-read-file",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [
-        { "url": "https://*" },
-        { "url": "http://*" },
-        { "url": "mailto:*" }
-      ]
-    }
+    "fs:allow-read-file"
   ]
 }

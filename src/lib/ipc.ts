@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from '@/brand';
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type {
@@ -284,9 +284,9 @@ export async function getReadiness() {
   return invoke<Readiness>('readiness');
 }
 
-export async function syncPublicSource(sourceId: string, query: SourceQuery) {
+export async function syncPublicSource(sourceId: string, query: SourceQuery, requestId?: string) {
   requireDesktopRuntime();
-  return changed(invoke<SourceSyncResult>('sync_public_source', { sourceId, query }));
+  return changed(invoke<SourceSyncResult>('sync_public_source', { sourceId, query, requestId }));
 }
 export async function checkCoverage(scope: string, layer: DataLayer) {
   requireDesktopRuntime(); return invoke<CheckCoverageReport>('check_coverage', { scope, layer });
@@ -514,9 +514,9 @@ export async function getPackStatus() {
   return invoke<PackStatus[]>('pack_status');
 }
 
-export async function refreshPacks(sourceId: string | null = null) {
+export async function refreshPacks(sourceId: string | null = null, requestId?: string) {
   requireDesktopRuntime();
-  return changed(invoke<PackSyncSummary>('refresh_packs', { sourceId }));
+  return changed(invoke<PackSyncSummary>('refresh_packs', { sourceId, requestId }));
 }
 
 export async function importPackFile(sourceId: string, path: string, datasetId: string | null = null) {
@@ -607,9 +607,9 @@ export async function getCoverageFor(topic: string, arabic = false) {
   return invoke<CoverageCard>('coverage_for', { topic, arabic });
 }
 
-export async function syncCatalogues(sourceId: string | null = null) {
+export async function syncCatalogues(sourceId: string | null = null, requestId?: string) {
   requireDesktopRuntime();
-  return changed(invoke<CatalogueSyncOutcome[]>('sync_catalogues', { sourceId }));
+  return changed(invoke<CatalogueSyncOutcome[]>('sync_catalogues', { sourceId, requestId }));
 }
 
 export async function importCatalogueFile(sourceId: string, path: string) {
@@ -712,9 +712,15 @@ export async function setPublicOffline(offline: boolean) {
   return invoke<void>('set_public_offline', { offline });
 }
 
-export async function onConversationFetch(listener: (receipt: FetchReceipt) => void): Promise<UnlistenFn> {
+export interface FetchProgress {
+  messageId: string;
+  ordinal: number;
+  receipt: FetchReceipt;
+}
+
+export async function onConversationFetch(listener: (progress: FetchProgress) => void): Promise<UnlistenFn> {
   requireDesktopRuntime();
-  return listen<FetchReceipt>('conversation-fetch', (event) => listener(event.payload));
+  return listen<FetchProgress>('conversation-fetch', (event) => listener(event.payload));
 }
 
 export async function setThreadPinned(threadId: string, pinned: boolean) {
@@ -1238,3 +1244,17 @@ export function fetchPublication(publicationId: string, forceRefresh = false) { 
 export function exportPublication(documentId: string, path: string) { requireDesktopRuntime(); return invoke<void>('export_publication', { documentId, path }); }
 export interface SourceAssetPage { items: import('@contracts/index').SourceAsset[]; total: number; offset: number; publishers: { id: string; label: string }[]; topics: string[] }
 export function getSourceAssetsPage(kind: 'documents' | 'registers', query = '', publisher: string | null = null, topic: string | null = null, offset = 0, limit = 50) { requireDesktopRuntime(); return invoke<SourceAssetPage>('source_assets_page', { kind, query, publisher, topic, offset, limit }); }
+
+export type ModelDownloadProgress = { file: string; received: number; total: number };
+export function downloadModelPack(kind: 'ocr' | 'voice' | 'agent_voice' | 'call_controls', onProgress: (value: ModelDownloadProgress) => void) {
+  requireDesktopRuntime();
+  const progress = new Channel<ModelDownloadProgress>();
+  progress.onmessage = onProgress;
+  return invoke<boolean>(kind + '_download', { progress });
+}
+
+/** Desktop-only commands whose return types belong to a single feature. */
+export function desktop<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T> {
+  requireDesktopRuntime();
+  return invoke<T>(command, args);
+}

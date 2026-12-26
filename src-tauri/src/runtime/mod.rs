@@ -44,3 +44,4 @@ pub mod trends;
 pub mod verification;
 pub mod views;
 pub mod workbook;
+pub(crate) mod watchlist_sync;

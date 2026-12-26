@@ -6,6 +6,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 mod integrity;
+pub(crate) mod manual_refresh;
 pub use integrity::*;
 
 use crate::{
@@ -140,8 +141,15 @@ pub async fn configure_local_inference(
     input: crate::llm::preflight::LocalInferenceInput,
     state: State<'_, AppState>,
 ) -> Result<crate::llm::preflight::InferenceStatus, String> {
-    state.inference.configure_local(&state.database, input)?;
-    let status = state.inference.refresh(&state.database).await;
+    state.require_primary_workspace()?;
+    if !crate::egress::started() || !state.online() || state.inference.configuration().managed {
+        return Err("Model configuration is unavailable while offline or managed.".into());
+    }
+    let status = crate::llm::preflight::InferenceManager::try_configuration(&state.database, &input).await?;
+    if status.state != crate::llm::preflight::InferenceState::Ready {
+        return Ok(status);
+    }
+    state.inference.use_configuration(&state.database, input, &status)?;
     crate::runtime::follow_ups::bump_data_epoch(&state.database)?;
     let _ = app.emit("inference-status-changed", status.clone());
     resume_enriching_jobs(&app, &state, &status)?;
@@ -156,9 +164,7 @@ fn resume_enriching_jobs(
     if status.state != crate::llm::preflight::InferenceState::Ready {
         return Ok(());
     }
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     for job in crate::documents::job::resumable(&state.database)
         .map_err(|error| error.to_string())?
@@ -241,9 +247,14 @@ pub fn workspace_state(state: State<'_, AppState>) -> WorkspaceState {
 
 #[tauri::command]
 pub fn switch_workspace(
+    app: AppHandle,
     workspace: WorkspaceId,
     state: State<'_, AppState>,
 ) -> Result<WorkspaceState, String> {
+    let _pilot=crate::pilot::RUN.try_lock().map_err(|_|"Finish the active Pilot job before switching workspaces.")?;
+    if crate::calls::active(){return Err("Stop and save your recording before switching workspaces.".into());}
+    let _guard=crate::insights::IMPORT_LOCK.try_lock().map_err(|_|"Finishing a file import. Try again shortly.")?;
+    crate::pilot::floating::dismiss(&app)?;
     state
         .database
         .switch_workspace(workspace)
@@ -255,7 +266,11 @@ pub fn switch_workspace(
 }
 
 #[tauri::command]
-pub fn reset_sample_workspace(state: State<'_, AppState>) -> Result<WorkspaceState, String> {
+pub fn reset_sample_workspace(app: AppHandle, state: State<'_, AppState>) -> Result<WorkspaceState, String> {
+    let _pilot=crate::pilot::RUN.try_lock().map_err(|_|"Finish the active Pilot job before switching workspaces.")?;
+    if crate::calls::active(){return Err("Stop and save your recording before switching workspaces.".into());}
+    let _guard=crate::insights::IMPORT_LOCK.try_lock().map_err(|_|"Finishing a file import. Try again shortly.")?;
+    crate::pilot::floating::dismiss(&app)?;
     state
         .database
         .reset_sample_workspace()
@@ -1078,8 +1093,10 @@ pub fn coverage_for(
 #[tauri::command]
 pub async fn sync_catalogues(
     source_id: Option<String>,
+    request_id: Option<Uuid>,
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::coverage::CatalogueSyncOutcome>, String> {
+    let request = manual_refresh::Request::begin(request_id)?;
     state.require_primary_workspace()?;
     let database = state.reference.as_deref().ok_or_else(|| {
         state
@@ -1098,16 +1115,17 @@ pub async fn sync_catalogues(
     if offline {
         return Err("Turn off offline mode before refreshing catalogues".into());
     }
-    match source_id.as_deref() {
+    let result = match source_id.as_deref() {
         None => {
             let (datasaudi, cma) = tokio::join!(
-                crate::coverage::sync::refresh_datasaudi(database,http,true,offline),
-                crate::coverage::sync::refresh_cma(database,http,offline)
+                crate::coverage::sync::refresh_datasaudi_with_cancel(database,http,true,offline,&request.cancel),
+                crate::coverage::sync::refresh_cma_with_cancel(database,http,offline,&request.cancel)
             );
             Ok(vec![datasaudi?,cma?])
         },
-        Some("datasaudi") => Ok(vec![crate::coverage::sync::refresh_datasaudi(database,http,true,offline).await?]),
-        Some("cma_odl") => Ok(vec![crate::coverage::sync::refresh_cma(database,http,offline).await?]),
+        Some("datasaudi") => Ok(vec![crate::coverage::sync::refresh_datasaudi_with_cancel(database,http,true,offline,&request.cancel).await?]),
+        Some("cma_odl") => Ok(vec![crate::coverage::sync::refresh_cma_with_cancel(database,http,offline,&request.cancel).await?]),
+        Some("sama_stat") => Ok(vec![crate::coverage::sync::refresh_sama(database,http,&request.cancel).await?]),
         Some("nsdp") => {crate::coverage::sync::seed_prepared(database)?;Ok(Vec::new())},
         Some("kapsarc") => Ok(vec![crate::coverage::CatalogueSyncOutcome {
             source_id: "kapsarc".into(),
@@ -1127,7 +1145,8 @@ pub async fn sync_catalogues(
             message: Some("Not reachable from this network. Import an official export.".into()),
         }]),
         Some(other) => Err(format!("catalogue sync for {other} is not available")),
-    }
+    };
+    request.finish(result)
 }
 
 #[tauri::command]
@@ -1320,8 +1339,10 @@ pub fn suggest_dataset_mapping(
 pub async fn refresh_packs(
     app: AppHandle,
     source_id: Option<String>,
+    request_id: Option<Uuid>,
     state: State<'_, AppState>,
 ) -> Result<crate::opendata::packs::sync::PackSyncSummary, String> {
+    let request = manual_refresh::Request::begin(request_id)?;
     state.require_primary_workspace()?;
     let database = state.reference.as_deref().ok_or_else(|| {
         state
@@ -1344,11 +1365,11 @@ pub async fn refresh_packs(
         http,
         source_id.as_deref(),
         true,
-        &CancellationToken::new(),
+        &request.cancel,
     )
     .await?;
     crate::runtime::follow_ups::bump_data_epoch(&state.database)?;
-    Ok(summary)
+    request.finish(Ok(summary))
 }
 
 #[tauri::command]
@@ -2008,9 +2029,7 @@ pub async fn run_follow_up(
         } => {
             threads::append_suggested_message(&state.database, thread_id, &follow_up.label)
                 .map_err(|error| error.to_string())?;
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
+            let app_data_dir = crate::workspace::root()
                 .map_err(|error| error.to_string())?;
             let source = match scope {
                 crate::contracts::DocumentScope::Artifact { artifact_id } => {
@@ -2063,9 +2082,7 @@ pub async fn run_follow_up(
         } => {
             threads::append_suggested_message(&state.database, thread_id, &follow_up.label)
                 .map_err(|error| error.to_string())?;
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
+            let app_data_dir = crate::workspace::root()
                 .map_err(|error| error.to_string())?;
             let previous = crate::skills::store::get(&state.database, artifact_id)
                 .map_err(|error| error.to_string())?;
@@ -2230,9 +2247,7 @@ pub async fn execute_skill(
     message_id: Option<Uuid>,
     state: State<'_, AppState>,
 ) -> Result<Vec<Artifact>, String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let cancellation = tokio_util::sync::CancellationToken::new();
     let mut created = crate::skills::execute::execute_with_inference(
@@ -2321,9 +2336,7 @@ pub fn get_document_info(
 ) -> Result<Option<DocumentArtifactInfo>, String> {
     let artifact = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let Some(composed) = crate::skills::store::composition(&app_data_dir, &artifact)
         .map_err(|error| error.to_string())?
@@ -2348,9 +2361,7 @@ pub fn document_paragraph_diff(
     {
         return Err("document versions must belong to the same immutable history".into());
     }
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let from_artifact = crate::skills::store::get(&state.database, from_artifact_id)
         .map_err(|error| error.to_string())?;
@@ -2562,9 +2573,7 @@ pub async fn revise_document(
 ) -> Result<Artifact, String> {
     let previous = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let composed = crate::skills::store::composition(&app_data_dir, &previous)
         .map_err(|error| error.to_string())?
@@ -2615,9 +2624,7 @@ pub fn refresh_document(
 ) -> Result<Artifact, String> {
     let previous = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let composed = crate::skills::store::composition(&app_data_dir, &previous)
         .map_err(|error| error.to_string())?
@@ -2690,9 +2697,7 @@ pub async fn create_document_report(
     let mut source = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
     append_saudi_document_context(&mut source.dataset, state.reference.as_deref())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let progress_app = app.clone();
     let result = crate::documents::job::execute_deterministic_with_progress(
@@ -2788,9 +2793,7 @@ pub async fn create_thread_document_report(
         request.options.sample = true;
         request.options.classification = "SAMPLE — FICTIONAL DATA".into();
     }
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let mut source = persist_thread_document_source(
         &state.database,
@@ -3310,9 +3313,7 @@ pub fn artifact_preview(
     if artifact.kind != ArtifactKind::Png {
         return Err("this artifact does not have a rendered PNG preview".into());
     }
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let path = crate::skills::store::absolute_path(&app_data_dir, &artifact)
         .map_err(|error| error.to_string())?;
@@ -3327,9 +3328,7 @@ pub fn read_artifact_bytes(
 ) -> Result<Vec<u8>, String> {
     let artifact = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let path = crate::skills::store::absolute_path(&app_data_dir, &artifact)
         .map_err(|error| error.to_string())?;
@@ -3432,9 +3431,7 @@ pub fn save_chart_artifact(
         outputs: vec![ArtifactKind::Png, ArtifactKind::Svg],
         created_at: chrono::Utc::now(),
     };
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let title = chart.title().to_owned();
     let png = crate::skills::render::render_dataset(ArtifactKind::Png, &title, &dataset)?;
@@ -3475,9 +3472,7 @@ pub fn open_artifact(
 ) -> Result<(), String> {
     let artifact = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let path = crate::skills::store::absolute_path(&app_data_dir, &artifact)
         .map_err(|error| error.to_string())?;
@@ -3496,10 +3491,11 @@ pub async fn save_artifact_as(
     tauri::async_runtime::spawn_blocking(move || {
         let artifact =
             crate::skills::store::get(&database, artifact_id).map_err(|error| error.to_string())?;
-        let app_data_dir = app
-            .path()
-            .app_data_dir()
+        let app_data_dir = crate::workspace::root()
             .map_err(|error| error.to_string())?;
+        if let Some(doc) = crate::skills::store::composition(&app_data_dir, &artifact).map_err(|e|e.to_string())? {
+            crate::reports::authorize(&artifact,&doc)?;
+        }
         let source = crate::skills::store::absolute_path(&app_data_dir, &artifact)
             .map_err(|error| error.to_string())?;
         let Some(selected) = app
@@ -3526,9 +3522,7 @@ pub fn regenerate_artifact(
 ) -> Result<Artifact, String> {
     let previous = crate::skills::store::get(&state.database, artifact_id)
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     crate::skills::execute::regenerate(&state.database, &app_data_dir, &previous)
         .map_err(|error| error.to_string())
@@ -3540,9 +3534,7 @@ pub fn delete_artifact(
     artifact_id: Uuid,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     crate::skills::store::delete(&state.database, &app_data_dir, artifact_id)
         .map_err(|error| error.to_string())
@@ -3969,24 +3961,44 @@ async fn send_thread_message_with_mode(
     let data_freshness = Vec::new();
 
     if cards.is_empty() {
-        let reply = if let Some(error) = &state.portfolio_error {
-            format!(
-                "Company evidence is unavailable because the local workspace could not be opened. Your saved data has been preserved. Details: {error}"
+        let (mut assistant, grounding) = if let Some(error) = &state.portfolio_error {
+            let message = threads::append_contextual_message(
+                &state.database,
+                thread_id,
+                &format!(
+                    "Company evidence is unavailable because the local workspace could not be opened. Your saved data has been preserved. Details: {error}"
+                ),
+                ResponseContext {
+                    mode: QuestionMode::Research,
+                    discovery: None,
+                },
             )
+            .map_err(|error| error.to_string())?;
+            (message, None)
         } else {
-            grounding::deterministic_no_evidence_reply().to_owned()
+            let detail = if resolved.frame.intent == crate::contracts::Intent::Relationships
+                && resolved.frame.entities.len() == 2
+            {
+                "The current sources don’t confirm a link between these two companies. Check Graph or attach a filing that names both."
+            } else {
+                grounding::deterministic_no_evidence_reply()
+            };
+            let answer = GroundedAnswer {
+                claims: Vec::new(),
+                cards: Vec::new(),
+                charts: Vec::new(),
+                unsupported: vec![detail.to_owned()],
+                coverage: GroundingCoverage::default(),
+            };
+            let message = threads::append_grounded_message(
+                &state.database,
+                thread_id,
+                detail,
+                &answer,
+            )
+            .map_err(|error| error.to_string())?;
+            (message, Some(answer))
         };
-        let warning = None;
-        let mut assistant = threads::append_contextual_message(
-            &state.database,
-            thread_id,
-            &reply,
-            ResponseContext {
-                mode: QuestionMode::Research,
-                discovery: None,
-            },
-        )
-        .map_err(|error| error.to_string())?;
         complete_conversation_record(&state.database, user.id, &mut assistant, 0, &data_freshness)?;
         let follow_ups = assistant.follow_ups.clone();
         emit_conversation_progress(&app, thread_id, user.id, "completed", "Response complete");
@@ -3995,8 +4007,8 @@ async fn send_thread_message_with_mode(
             assistant,
             source_count: 0,
             data_freshness,
-            warning,
-            grounding: None,
+            warning: None,
+            grounding,
             artifacts: Vec::new(),
             follow_ups,
         });
@@ -4062,6 +4074,18 @@ async fn send_thread_message_with_mode(
             (verified, None)
         }
     };
+    if resolved.frame.intent == crate::contracts::Intent::Compare
+        && resolved.frame.entities.len() == 2
+        && !resolved.frame.metrics.is_empty()
+        && !cards.iter().any(|card| {
+            card.source_kind == crate::contracts::SourceKind::Derived
+                && card.label.starts_with("Deterministic comparison · ")
+        })
+    {
+        answer.unsupported.push(
+            "A like-for-like comparison is missing. Check that both companies have an undisputed figure for the same metric, period and unit.".into()
+        );
+    }
     let prior_charts = threads::messages(&state.database, thread_id)
         .map_err(|error| error.to_string())?
         .into_iter()
@@ -4685,8 +4709,13 @@ pub async fn execute_terminal_command(
 pub async fn sync_public_source(
     source_id: String,
     query: crate::sources::connector::SourceQuery,
+    request_id: Option<Uuid>,
     state: State<'_, AppState>,
 ) -> Result<crate::sources::sync::SourceSyncResult, String> {
+    let request = manual_refresh::Request::begin(request_id)?;
+    if request_id.is_some() {
+        state.require_primary_workspace()?;
+    }
     let reference = state.reference.as_ref().ok_or_else(|| {
         state
             .reference_error
@@ -4699,15 +4728,16 @@ pub async fn sync_public_source(
             .clone()
             .unwrap_or_else(|| "Public HTTP client unavailable".into())
     })?;
-    crate::sources::sync::run_source(
+    let result = crate::sources::sync::run_source(
         reference,
         http,
         &source_id,
         &query,
-        &tokio_util::sync::CancellationToken::new(),
+        &request.cancel,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string());
+    request.finish(result)
 }
 
 #[tauri::command]
@@ -4908,7 +4938,7 @@ pub async fn save_original_evidence(
 ) -> Result<Option<String>, String> {
     state.require_portfolio()?;
     let database = state.database.clone();
-    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let root = crate::workspace::root().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let (name, bytes) = crate::runtime::docx::read_original(&database, &root, &document_id)
             .map_err(|e| e.to_string())?;
@@ -4998,6 +5028,7 @@ pub async fn run_detection(
     )
     .await
     .map_err(|e| e.to_string())?;
+    let _ = app.emit("sweep-synced", run_id);
     let result = surveillance::run_to_review_with_inference(
         &state.database,
         &state.inference,
@@ -5084,9 +5115,7 @@ pub fn import_portfolio_workbook(
         workbook::parse_portfolio(&bytes, sheet.as_deref()).map_err(|error| error.to_string())?;
     let content_hash = hex::encode(sha2::Sha256::digest(&bytes));
     let relative_path = std::path::PathBuf::from("imports").join(format!("{content_hash}.xlsx"));
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let absolute_path = app_data_dir.join(&relative_path);
     if let Some(parent) = absolute_path.parent() {
@@ -5101,6 +5130,11 @@ pub fn import_portfolio_workbook(
                 return Err(error.to_string());
             }
         };
+    let display_name=file_name.rsplit(['/', '\\']).next().unwrap_or("Portfolio.xlsx");
+    state.database.with_connection(|db|db.execute(
+        "INSERT INTO library_files(document_id,title,origin,collection) VALUES(?1,?2,'Upload','upload')
+         ON CONFLICT(document_id) DO UPDATE SET hidden=0",
+        rusqlite::params![document_id,display_name])).map_err(|e|e.to_string())?;
     Ok(workbook::ImportedWorkbook {
         document_id,
         portfolio,
@@ -5118,9 +5152,7 @@ pub async fn import_local_pdf(
     state: State<'_, AppState>,
 ) -> Result<crate::runtime::pdf::ImportedPdf, String> {
     state.require_portfolio()?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let queue = state.index_queue.clone();
     let event_file_name = file_name.clone();
@@ -5280,9 +5312,7 @@ pub async fn import_thread_pdf(
     chunks: Vec<crate::runtime::pdf::PdfTextChunk>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     let total = chunks.len();
     let event_file_name = file_name.clone();
@@ -5379,9 +5409,7 @@ pub fn import_pasted_table(
     state: State<'_, AppState>,
 ) -> Result<crate::runtime::paste::PastedTable, String> {
     state.require_portfolio()?;
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     crate::runtime::paste::import(
         &state.database,
@@ -5399,9 +5427,7 @@ pub async fn read_evidence_pdf(
     document_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<u8>, String> {
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
+    let app_data_dir = crate::workspace::root()
         .map_err(|error| error.to_string())?;
     crate::runtime::pdf::read_bytes(&state.database, &app_data_dir, &document_id)
         .map_err(|error| error.to_string())

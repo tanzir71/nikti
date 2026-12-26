@@ -1,10 +1,29 @@
 pub mod brand;
 pub mod charts;
 pub mod checks;
+mod ledger;
+mod watchlist;
+mod company;
+mod reports;
+mod workflows;
+mod egress;
+mod model_packs;
+mod file_hash;
+#[cfg(any(feature="pp-ocr",feature="agent-voice"))]
+mod onnx;
+mod workspace;
+mod schedule;
+mod pilot;
+mod mcp;
+mod calls;
+pub mod voice;
+mod insights;
 pub mod commands;
 pub mod concepts;
 pub mod contracts;
 pub mod coverage;
+mod desk;
+mod thread_materials;
 pub mod documents;
 pub mod graph;
 mod identity;
@@ -124,6 +143,10 @@ impl AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if std::env::args_os().nth(1).is_some_and(|arg|arg=="--run-due"){
+        if let Err(e)=schedule::run_due(){eprintln!("{e}");std::process::exit(1);}
+        return;
+    }
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -137,16 +160,53 @@ pub fn run() {
     }
 
     builder
+        .on_page_load(|window, _payload| {
+            if window.label() == pilot::floating::LABEL {
+                pilot::floating::stop(pilot::floating::LABEL);
+            }
+            if window.label() == "main" {
+                let _ = pilot::floating::dismiss(window.app_handle());
+                pilot::escape::end(None);
+                calls::page_closed();
+                model_packs::cancel_model_download();
+                commands::manual_refresh::page_closed();
+            }
+        })
+        .on_window_event(|window,event|{
+            if window.label()==pilot::floating::LABEL {
+                match event {
+                    tauri::WindowEvent::CloseRequested { .. } => pilot::floating::stop(pilot::floating::LABEL),
+                    tauri::WindowEvent::Destroyed => pilot::floating::closed(window.app_handle()),
+                    _ => {}
+                }
+            }
+            if window.label()=="main" && matches!(event,tauri::WindowEvent::Destroyed) {
+                let _ = pilot::floating::dismiss(window.app_handle());
+                pilot::escape::end(None);
+                calls::page_closed();
+                model_packs::cancel_model_download();
+                commands::manual_refresh::page_closed();
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_denylist(&[pilot::floating::LABEL]).build())
         .setup(|app| {
+            #[cfg(any(feature = "pp-ocr", feature = "agent-voice"))]
+            if let Ok(resources) = app.path().resource_dir() {
+                onnx::set_resource_dir(resources);
+            }
             let app_data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data_dir)?;
+            app.manage(schedule::desktop_guard(&app_data_dir).map_err(std::io::Error::other)?);
+            let app_data_dir=workspace::initialize(app_data_dir).map_err(std::io::Error::other)?;
             let stores = index::stores::Stores::open(&app_data_dir)
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
+            if stores.portfolio_error.is_none() {
+                pilot::recover(&stores.portfolio).map_err(std::io::Error::other)?;
+            }
             let reindex_requested =
                 stores.portfolio_error.is_none() && Database::reindex_requested(&app_data_dir);
             let reindex = Arc::new(RwLock::new(if reindex_requested {
@@ -154,10 +214,14 @@ pub fn run() {
             } else {
                 runtime::reindex::ReindexStatus::idle()
             }));
+            if let Some(db)=stores.reference.clone() {
+                egress::install(db,stores.portfolio.clone()).map_err(std::io::Error::other)?;
+            }
             let state = AppState::new(stores, reindex.clone());
             let inference = state.inference.clone();
             let background = state.background_fetches();
             app.manage(state);
+            insights::start_folder_monitor(app.handle().clone());
 
             {
                 let coverage_state = app.state::<AppState>();
@@ -167,7 +231,7 @@ pub fn run() {
                 }
             }
 
-            if let Some((reference, http)) = background {
+            if let Some((reference, http)) = background.filter(|_|egress::started() && egress::saudi_enabled()) {
                 let discovery_reference = reference.clone();
                 let discovery_http = http.clone();
                 let discovery_handle = app.handle().clone();
@@ -373,13 +437,25 @@ pub fn run() {
                 loop {
                     interval.tick().await;
                     let database = automation_database.clone();
+                    let reference=automation_handle.state::<AppState>().reference.clone();
+                    let http=automation_handle.state::<AppState>().reference_http.clone();
                     let result = tauri::async_runtime::spawn_blocking(move || {
-                        runtime::automation::run_due(&database, chrono::Utc::now().timestamp())
+                        let now=chrono::Utc::now().timestamp();
+                        let sources=runtime::run_integrity::Sources {
+                            portfolio:&database, reference:reference.as_deref(), http:http.as_deref()
+                        };
+                        let workflows=workflows::run_due(sources,now);
+                        (runtime::automation::run_scheduled(sources,now),workflows)
                     })
                     .await;
-                    let Ok(Ok(notices)) = result else {
-                        continue;
-                    };
+                    let Ok((legacy,scheduled)) = result else {continue;};
+                    if let Ok(titles)=scheduled {
+                        for title in titles {
+                            let _=automation_handle.notification().builder().title(&title).body("Ready to review on the Desk.").show();
+                            let _=automation_handle.emit("workflow-changed",());
+                        }
+                    }
+                    let Ok(notices)=legacy else {continue;};
                     for notice in notices {
                         if automation_handle
                             .notification()
@@ -406,6 +482,7 @@ pub fn run() {
             commands::health,
             commands::readiness,
             commands::sync_public_source,
+            commands::manual_refresh::cancel_source_refresh,
             commands::check_coverage,
             commands::source_matrix,
             commands::freshness_map,
@@ -436,6 +513,122 @@ pub fn run() {
             commands::workspace_state,
             commands::switch_workspace,
             commands::reset_sample_workspace,
+            desk::desk_changes_since,
+            ledger::claims_list,
+            ledger::claim_detail,
+            ledger::thread::review_claim_in_thread,
+            ledger::claim_decide,
+            ledger::run_ledger_checks,
+            ledger::export_claims,
+            watchlist::watchlist_overview,
+            watchlist::watchlist_lookup,
+            watchlist::import_holdings,
+            company::company_profile,
+            company::explain_value,
+            graph::lanes::graph_lanes,
+            graph::lanes::graph_add_edge,
+            graph::sanctions::sanction_match_review,
+            workflows::draft::workflow_draft,
+            workflows::suggestions::workflow_suggestions,
+            workflows::workflow_save,
+            workflows::workflow_pause,
+            workflows::workflow_rehearse,
+            workflows::workflow_run,
+            workflows::workflow_review,
+            workflows::run::workflow_continue,
+            workflows::workflow_list,
+            calls::call_list,
+            calls::deletion::call_delete,
+            calls::call_plan,
+            calls::restrictions::call_blocked_numbers,
+            calls::restrictions::call_set_blocked,
+            calls::recording::call_begin,
+            calls::recording::call_end,
+            calls::recording::call_audio,
+            calls::recording::call_capture_step,
+            calls::playback::call_excerpt,
+            calls::recording::call_note,
+            calls::call_transcript,
+            calls::call_answer,
+            calls::call_speaker,
+            mcp::mcp_pick,
+            mcp::mcp_connect,
+            mcp::mcp_forget,
+            mcp::mcp_servers,
+            pilot::pilot_options,
+            pilot::floating::pilot_float,
+            pilot::floating::pilot_return,
+            pilot::pilot_settings,
+            pilot::pilot_plan,
+            pilot::filings::pilot_prior_filings,
+            pilot::filings::pilot_reopen_comparison,
+            pilot::filings::pilot_compare_filings,
+            pilot::reading::review_table_row,
+            pilot::reading::saved_reading_preview,
+            pilot::sheet::pilot_sheet_plan,
+            pilot::pilot_choice,
+            pilot::pilot_back,
+            pilot::pilot_search,
+            pilot::pilot_decide,
+            pilot::pilot_resume,
+            pilot::pilot_pause,
+            pilot::pilot_dictate,
+            pilot::status::pilot_status_audio,
+            calls::voice_status,
+            calls::preview::call_opening_preview,
+            calls::preview::call_choose_voice,
+            runtime::ocr::settings::ocr_status,
+            runtime::ocr::settings::ocr_select,
+            runtime::ocr::settings::ocr_install,
+            runtime::ocr::settings::ocr_download,
+            voice::packs::voice_install,
+            voice::packs::voice_download,
+            voice::packs::agent_voice_install,
+            voice::packs::agent_voice_download,
+            voice::packs::call_controls_install,
+            voice::packs::call_controls_download,
+            model_packs::cancel_model_download,
+            schedule::schedule_work,
+            workspace::workspace_info,
+            workspace::workspace_usage,
+            workspace::workspace_choose,
+            workspace::workspace_switch_on_restart,
+            workspace::workspace_backup,
+            egress::open_external_link,
+            egress::check_for_updates,
+            egress::source_key,
+            egress::sip::sip_line,
+            egress::lookup_feed,
+            egress::setup_started,
+            egress::device_network,
+            egress::configure_network,
+            egress::model_host,
+            egress::discover_models,
+            egress::setup_model,
+            egress::disable_model,
+            egress::save_network_log,
+            workflows::activity_list,
+            reports::report_list,
+            reports::report_detail,
+            reports::report_leave_out,
+            reports::export_evidence_bundle,
+            reports::export_thread_bundle,
+            reports::verify_evidence_bundle,
+            insights::shelf_list,
+            insights::shelf_filters,
+            insights::shelf_open,
+            insights::shelf_recognize,
+            insights::shelf_records,
+            insights::shelf_sheet,
+            insights::shelf_import,
+            insights::shelf_search,
+            insights::watch_folder_add,
+            insights::watch_folder_remove,
+            insights::watch_folder_list,
+            insights::watch_receipts,
+            insights::watch_review,
+            thread_materials::thread_materials,
+            thread_materials::add_call_question,
             commands::start_model,
             commands::start_idea_trend_refresh,
             commands::list_trend_articles,

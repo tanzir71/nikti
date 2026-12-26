@@ -30,6 +30,9 @@ pub const RECEIPT_MARKER: &str = "NIKTI_RECEIPT_V1";
 pub const EVIDENCE_URL: &str = concat!(product_id!(), "://evidence");
 pub const EGRESS_FILE: &str = concat!(product_id!(), "-egress.json");
 pub const ALIASES_FILE: &str = concat!(product_id!(), "-aliases.json");
+pub const LATEST_RELEASE: &str = concat!(
+    "https://api.github.com/repos/tanzir71/", product_id!(), "/releases/latest"
+);
 pub const USER_AGENT: &str = concat!(
     product_name!(),
     "/",

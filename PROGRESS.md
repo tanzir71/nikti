@@ -7,7 +7,8 @@ Any model picking this up: read this file first, then the milestone file for the
 - **Milestone:** M1 · Shell and design system (M0 verification deferred)
 - **Next task:** M1-T1
 - **Last verified commit:** none yet (milestone verification deferred)
-- **Private repository:** [tanzir71/nikti](https://github.com/tanzir71/nikti) · `main` · clean root `f5fde58`
+- **Public repository:** [tanzir71/nikti](https://github.com/tanzir71/nikti) · `main` · clean root `f5fde58`
+- **Website:** [Nikti on GitHub Pages](https://tanzir71.github.io/nikti/) · deploy only `site/` from `main` with the Pages workflow.
 - **Source commit copied from:** `4870bdab3dcc11a320da0e28cca41eeac995080d`
 
 ## Implementation checkpoint · 2026-12-26
@@ -359,3 +360,4 @@ One line per working session: `date · model · tasks finished · anything the n
 - 2026-12-26 · Codex · M1 / M6 · Owner requested a local UI rebuild and launch only. Resolved the Settings name conflict, enabled fallible SQLite integer conversions and Windows OLE, fixed retrieval of check reasons, chart access, explanation text and streaming file digests. Bundled the UI with Vite and built nikti.exe in the debug profile with tauri/custom-protocol. The new app opened a Nikti window. Local databases and WAL files were copied to %LOCALAPPDATA%\Nikti\Backups\before-ui-update-20261226-131644 before launch. Build warnings remain. No tests, screenshots, UI interaction or milestone checks.
 - 2026-12-26 · Codex · M0-T14 · Created the private tanzir71/nikti repository and initialized independent main history from the saved M0 tree (f5fde58). Grouped later work by handover task for the requested private checkpoint. The owner requested all current work in one push. Skip CI for this checkpoint and keep the milestone checks pending.
 - 2026-12-26 · Codex · M1-T1/T2 · Normalized the hex case of the dark accent, first chart color and an Arabic Unicode range after the strip scan matched those literals. Regenerated the stylesheet from the design tokens. No change to the rendered values or to the strip checks.
+- 2026-12-26 · Codex · M9-T2 · The owner reported that the repository is now public. GitHub confirmed public visibility and Pages already enabled on main at the repository root. That served the desktop HTML and an uncompiled TSX entry point. Added a workflow to publish only site/, relative Nikti icons for the landing and licence pages, and a favicon for the desktop HTML. Kept the design preview labels and pending licence. No visibility change, release or signing.

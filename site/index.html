@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Nikti · Check what companies say against what they file</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+<header><nav aria-label="Page sections">
+  <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Nikti</a>
+  <a href="#work">What it does</a><a href="#calls">Calls</a><a href="#pilot">Pilot</a>
+  <a href="#privacy">Privacy</a><a href="#sources">Sources</a><a href="#questions">Questions</a>
+  <a href="#release" class="button primary">Release status</a>
+</nav></header>
+<main>
+  <section class="hero">
+    <p class="meta">Private preview · Runs on your computer · No account</p>
+    <h1>Check what companies say against what they file.</h1>
+    <p>Nikti is a desktop workbench for analysts. It watches your holdings, sets claims beside their sources and helps you write reports with links to the evidence. Your workspace lives on your computer.</p>
+    <div class="actions"><a href="#work" class="button primary">Explore the workbench</a><a href="#privacy" class="button">How privacy works</a><small>Design previews · In development</small></div>
+    <img src="screens/thread.png" width="1440" height="900" alt="Design preview of a margin review with the filing and call transcript side by side">
+  </section>
+  <section class="columns" id="work" aria-label="What it does">
+    <article><p class="meta">01 · Watch</p><h3>A short list of what changed</h3>
+      <p>Review new filings for your holdings. See where figures have changed, which records are missing and where you might need to look closer.</p></article>
+    <article><p class="meta">02 · Verify</p><h3>Every claim beside its source</h3>
+      <p>Compare a company statement with the filed figure. Open the evidence behind a verdict or see what’s still missing.</p></article>
+    <article><p class="meta">03 · Report</p><h3>Memos that show their work</h3>
+      <p>Follow a figure back to its source. A receipt binds the exported file to its evidence so anyone can re-check it.</p></article>
+  </section>
+  <section id="claims">
+    <p class="meta">Claims</p><h2>Numbers come from the filing, never from the model.</h2>
+    <p>A language model reads and drafts. Code pulls the figures, does the arithmetic and decides the verdict. When the evidence is missing, the app says so and shows what it would need.</p>
+    <ul class="facts"><li>Fixed checks</li><li>Links to evidence</li><li>Missing evidence flagged</li></ul>
+    <img loading="lazy" src="screens/claims.png" width="1440" height="900" alt="Design preview of the claims ledger and a disputed claim">
+  </section>
+  <section id="calls">
+    <p class="meta">Calls</p><h2>Bring open questions to your next call.</h2>
+    <p>When the filings leave a question open, add it to a call plan. Make the call yourself and match your notes to the questions. With the optional speech engine and local models, you can also transcribe a webcast you have permission to record.</p>
+    <ul class="facts"><li>Typed notes</li><li>Consent before recording</li><li>Local transcripts</li></ul>
+    <img loading="lazy" src="screens/listen.png" width="1440" height="900" alt="Design preview of a webcast transcript with claims marked for review">
+  </section>
+  <section id="pilot">
+    <p class="meta">Pilot · Experimental</p><h2>Say what to fetch. Watch it do it.</h2>
+    <p>Give Pilot a public page and a short request. Review the plan, pick a filing and approve the download before it goes to your Library. The preview supports public tables and PDFs. Desktop control is still in development.</p>
+    <ul class="facts"><li>Off by default</li><li>Site permissions</li><li>Approval for each PDF</li></ul>
+    <img loading="lazy" src="screens/pilot.png" width="1440" height="900" alt="Design concept for a register page and the Pilot download approval panel">
+  </section>
+  <section id="privacy">
+    <p class="meta">Privacy</p><h2>No account. A workspace on your computer.</h2>
+    <p>There is nothing to sign in to. Your documents, database and recordings live in a folder you choose. Review the hosts you allow, see how much data was sent and received, or turn on offline mode.</p>
+    <ul class="facts"><li>Local storage</li><li>Optional model</li><li>Request log</li></ul>
+    <img loading="lazy" src="screens/device.png" width="1440" height="900" alt="Design preview of workspace settings, source controls and the network log">
+  </section>
+  <section id="sources">
+    <p class="meta">Sources</p><h2>Public data, no keys to buy.</h2>
+    <div class="columns">
+      <article><h3>Public sources you can enable</h3><ul><li>SEC EDGAR filings and XBRL facts</li><li>GLEIF legal entity records</li><li>ECB reference rates</li><li>IMF and World Bank series</li><li>OFAC and UN sanctions lists</li></ul></article>
+      <article><h3>From your own workspace</h3><ul><li>PDF filings</li><li>Portfolio workbooks</li><li>Word documents</li><li>Call notes and transcripts</li></ul></article>
+      <article><h3>With the model you already run</h3><ul><li>LM Studio</li><li>Ollama</li><li>llama.cpp server</li><li>Or no model at all</li></ul></article>
+    </div>
+  </section>
+  <section id="questions">
+    <div><p class="meta">Questions</p><h2>Plain answers.</h2></div>
+    <dl>
+      <dt>Do I need a graphics card?</dt><dd>No. Search and calculations run without a model. If you add a local model for drafting, its hardware requirements depend on the model.</dd>
+      <dt>Can it place calls without me?</dt><dd>No. You make the call. Nikti helps you prepare questions and take notes.</dd>
+      <dt>What does it send to the internet?</dt><dd>Requests to the sources you enable, such as a filing lookup. If you configure an external model, review its address and data permissions before using it.</dd>
+      <dt>Is it investment advice?</dt><dd>No. It checks statements against sources and shows its evidence. The judgement stays with you.</dd>
+    </dl>
+  </section>
+  <section id="release">
+    <span class="mark" aria-hidden="true"></span>
+    <h2>Put a second pair of eyes on every number.</h2>
+    <p>Private preview. Public downloads are not available yet.</p>
+    <div class="actions"><a class="button primary" href="#work">Explore the workbench</a><a class="button" href="#top">Back to top</a></div>
+  </section>
+</main>
+<footer><nav aria-label="Footer">
+  <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Nikti</a><small>No warranty. Not investment advice.</small>
+  <a href="#questions">Questions</a><a href="#release">Release status</a><a href="licence.html">Licence</a>
+</nav></footer>
+</body>
+</html>

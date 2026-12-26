@@ -2,6 +2,7 @@
 pub mod claim;
 pub mod compare;
 pub mod consistency;
+pub(crate) mod covenant;
 pub mod engine;
 pub mod freshness;
 pub mod fx;

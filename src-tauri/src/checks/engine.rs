@@ -56,6 +56,42 @@ pub fn execute_snapshot(
     let fingerprint = hex::encode(Sha256::digest(
         format!("{suite_payload}\n{payload}").as_bytes(),
     ));
+    let outcome = preview(database, suite, snapshot);
+    let status = if manifest.on_unmet_requirement == OnUnmetRequirement::Fail
+        && !outcome.blind_spots.is_empty()
+    {
+        "failed"
+    } else {
+        "completed"
+    };
+    let run = CheckRun {
+        id: Uuid::new_v4().to_string(),
+        suite_id: manifest.id.clone(),
+        scope: manifest.scope.portfolio.clone(),
+        snapshot_fingerprint: fingerprint.clone(),
+        as_of: snapshot.as_of,
+        outcome,
+        status: status.into(),
+    };
+    database.with_connection(|connection| {
+        let tx=connection.transaction()?;
+        tx.execute("INSERT INTO check_runs(id,run_id,suite_id,suite_version,suite_payload,scope,started_at,completed_at,status,input_fingerprint,snapshot,outcome) VALUES(?1,?2,?3,1,?4,?5,?6,?6,?7,?8,?9,?10)",params![run.id,run_id.map(|id|id.to_string()),manifest.id,suite_payload,run.scope,snapshot.as_of.timestamp(),run.status,fingerprint,payload,serde_json::to_string(&run).map_err(store::json_error)?])?;
+        for (ordinal,result) in run.outcome.results.iter().enumerate(){
+            tx.execute("INSERT INTO check_results(id,check_run_id,ordinal,check_id,check_version,family,subject,verdict,expected,observed,delta,tolerance,not_checked_reason,severity,citations,duration_ms,route,payload) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",params![format!("{}:{ordinal}",run.id),run.id,ordinal as i64,result.check_id,result.check_version,tag(&result.family),serde_json::to_string(&result.subject).map_err(store::json_error)?,tag(&result.verdict),result.expected,result.observed,result.delta,result.tolerance,result.not_checked_reason,result.severity.as_ref().map(tag),serde_json::to_string(&result.citations).map_err(store::json_error)?,result.duration_ms,result.route,serde_json::to_string(result).map_err(store::json_error)?])?;
+        }
+        tx.commit()
+    }).map_err(|e|e.to_string())?;
+    Ok(run)
+}
+
+/// Run the same checks for a workflow rehearsal without writing check_runs,
+/// check_results or findings into the user's actual review queue.
+pub(crate) fn preview(
+    database: &Database,
+    suite: &ValidatedSuite,
+    snapshot: &CheckSnapshot,
+) -> CheckOutcome {
+    let manifest = suite.manifest();
     let mut outcome = CheckOutcome::default();
     for entry in &manifest.checks {
         let check = super::registry::get(&entry.id).expect("suite validator resolved check");
@@ -130,31 +166,7 @@ pub fn execute_snapshot(
         .collect::<BTreeMap<_, _>>()
         .into_values()
         .collect();
-    let status = if manifest.on_unmet_requirement == OnUnmetRequirement::Fail
-        && !outcome.blind_spots.is_empty()
-    {
-        "failed"
-    } else {
-        "completed"
-    };
-    let run = CheckRun {
-        id: Uuid::new_v4().to_string(),
-        suite_id: manifest.id.clone(),
-        scope: manifest.scope.portfolio.clone(),
-        snapshot_fingerprint: fingerprint.clone(),
-        as_of: snapshot.as_of,
-        outcome,
-        status: status.into(),
-    };
-    database.with_connection(|connection| {
-        let tx=connection.transaction()?;
-        tx.execute("INSERT INTO check_runs(id,run_id,suite_id,suite_version,suite_payload,scope,started_at,completed_at,status,input_fingerprint,snapshot,outcome) VALUES(?1,?2,?3,1,?4,?5,?6,?6,?7,?8,?9,?10)",params![run.id,run_id.map(|id|id.to_string()),manifest.id,suite_payload,run.scope,snapshot.as_of.timestamp(),run.status,fingerprint,payload,serde_json::to_string(&run).map_err(store::json_error)?])?;
-        for (ordinal,result) in run.outcome.results.iter().enumerate(){
-            tx.execute("INSERT INTO check_results(id,check_run_id,ordinal,check_id,check_version,family,subject,verdict,expected,observed,delta,tolerance,not_checked_reason,severity,citations,duration_ms,route,payload) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",params![format!("{}:{ordinal}",run.id),run.id,ordinal as i64,result.check_id,result.check_version,tag(&result.family),serde_json::to_string(&result.subject).map_err(store::json_error)?,tag(&result.verdict),result.expected,result.observed,result.delta,result.tolerance,result.not_checked_reason,result.severity.as_ref().map(tag),serde_json::to_string(&result.citations).map_err(store::json_error)?,result.duration_ms,result.route,serde_json::to_string(result).map_err(store::json_error)?])?;
-        }
-        tx.commit()
-    }).map_err(|e|e.to_string())?;
-    Ok(run)
+    outcome
 }
 
 pub fn replay(database: &Database, id: &str) -> Result<CheckRun, String> {

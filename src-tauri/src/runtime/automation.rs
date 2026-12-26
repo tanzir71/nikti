@@ -14,7 +14,7 @@ use crate::{
     skills::registry,
 };
 
-use super::{findings, preflight, surveillance, terminal};
+use super::{findings, preflight, run_integrity::Sources, surveillance, terminal};
 
 const DEFAULT_SURVEILLANCE_CADENCE: i64 = 86_400;
 const DEFAULT_WATCHLIST_CADENCE: i64 = 3_600;
@@ -115,6 +115,21 @@ pub fn prepare_execution(
 }
 
 pub fn run_due(database: &Database, now: i64) -> Result<Vec<AutomationNotice>, AutomationError> {
+    due_with(database, None, now)
+}
+
+pub(crate) fn run_scheduled(
+    sources: Sources<'_>,
+    now: i64,
+) -> Result<Vec<AutomationNotice>, AutomationError> {
+    due_with(sources.portfolio, Some(sources), now)
+}
+
+fn due_with(
+    database: &Database,
+    sources: Option<Sources<'_>>,
+    now: i64,
+) -> Result<Vec<AutomationNotice>, AutomationError> {
     let due = database.with_connection(|connection| {
         let mut statement = connection.prepare(
             "SELECT id FROM automations
@@ -131,7 +146,7 @@ pub fn run_due(database: &Database, now: i64) -> Result<Vec<AutomationNotice>, A
     for id in due {
         let id =
             Uuid::parse_str(&id).map_err(|error| AutomationError::Invalid(error.to_string()))?;
-        if let Ok(Some(notice)) = run_one(database, id, now) {
+        if let Ok(Some(notice)) = run_with(database, id, now, sources) {
             notices.push(notice);
         }
     }
@@ -237,9 +252,18 @@ fn run_one(
     automation_id: Uuid,
     now: i64,
 ) -> Result<Option<AutomationNotice>, AutomationError> {
+    run_with(database, automation_id, now, None)
+}
+
+fn run_with(
+    database: &Database,
+    automation_id: Uuid,
+    now: i64,
+    sources: Option<Sources<'_>>,
+) -> Result<Option<AutomationNotice>, AutomationError> {
     let automation = load_automation(database, automation_id)?;
     let result = match automation.kind.as_str() {
-        "scheduled_surveillance" => run_surveillance(database, &automation, now),
+        "scheduled_surveillance" => run_surveillance(database, &automation, now, sources),
         "watchlist_monitor" => run_watchlist(database, &automation, now),
         other => Err(AutomationError::Invalid(format!(
             "unknown automation kind {other}"
@@ -300,9 +324,15 @@ fn run_surveillance(
     database: &Database,
     automation: &StoredAutomation,
     now: i64,
+    sources: Option<Sources<'_>>,
 ) -> Result<Option<AutomationNotice>, AutomationError> {
     let run = preflight::run_for_thread(database, automation.thread_id)
         .map_err(|error| AutomationError::Surveillance(error.to_string()))?;
+    if let Some(sources) = sources {
+        sources
+            .refresh(run.id)
+            .map_err(|e| AutomationError::Surveillance(e.to_string()))?;
+    }
     surveillance::run_to_review(database, run.id)
         .map_err(|error| AutomationError::Surveillance(error.to_string()))?;
     let findings = findings::list_for_run(database, run.id)

@@ -5,7 +5,38 @@ import { installTauriMock } from './tauri-mock';
 installTauriMock({});
 
 const preview: Preview = {
-  parameters: { layout: 'padded', a11y: { test: 'error' }, backgrounds: { default: 'workbench', values: [{ name: 'workbench', value: '#121517' }] } },
-  decorators: [(Story) => <div className="app-shell" style={{ minHeight: '100vh', padding: 24 }}><Story /></div>],
+  globalTypes: {
+    theme: {
+      description: 'Application theme',
+      toolbar: {
+        icon: 'paintbrush',
+        items: ['light', 'dark'],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { theme: 'light' },
+  parameters: {
+    layout: 'fullscreen',
+    a11y: { test: 'error' },
+    backgrounds: { disable: true },
+  },
+  decorators: [
+    (Story, context) => {
+      document.documentElement.dataset.theme = context.globals.theme;
+      return (
+        <div
+          style={{
+            height: '100vh',
+            overflow: 'auto',
+            padding: context.parameters.appFrame ? 0 : 24,
+            background: 'var(--bg-surface)',
+          }}
+        >
+          <Story />
+        </div>
+      );
+    },
+  ],
 };
 export default preview;

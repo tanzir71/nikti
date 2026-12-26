@@ -1,0 +1,138 @@
+[
+  {
+    "jurisdiction": "US",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-CA",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-FL",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-MD",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-MA",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-NH",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-PA",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-WA",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-IL",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-MT",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-DE",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "US-CT",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "EU",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "GB",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "SA",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "BD",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  },
+  {
+    "jurisdiction": "Other",
+    "verified": false,
+    "requireEveryone": true,
+    "discloseAutomation": true,
+    "startHour": 9,
+    "endHour": 17
+  }
+]

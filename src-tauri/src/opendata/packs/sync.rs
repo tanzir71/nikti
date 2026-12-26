@@ -154,17 +154,18 @@ async fn sync_registers(
             Err(error) => failures.push(format!("{}: {error}", registry.id)),
         }
     }
-    finish_source(
+    let status = finish_source(
         database,
         source,
         &manifest.manifest_version,
         SourceTier::A,
         successes,
         &failures,
+        cancel.is_cancelled(),
     );
     PackSyncOutcome {
         source_id: source.into(),
-        status: outcome_status(successes, &failures),
+        status,
         files_or_queries: successes as u32,
         observations_added: inserted as u32,
         revisions: 0,
@@ -328,17 +329,18 @@ async fn sync_documents(
             Err(error) => failures.push(format!("{}: {error}", link.title)),
         }
     }
-    finish_source(
+    let status = finish_source(
         database,
         source,
         &manifest.manifest_version,
         SourceTier::A,
         successes,
         &failures,
+        cancel.is_cancelled(),
     );
     PackSyncOutcome {
         source_id: source.into(),
-        status: outcome_status(successes, &failures),
+        status,
         files_or_queries: successes as u32,
         observations_added: passages as u32,
         revisions: 0,
@@ -479,17 +481,18 @@ async fn sync_nsdp(
             Err(error) => failures.push(format!("{}: {error}", file.name)),
         }
     }
-    finish_source(
+    let status = finish_source(
         database,
         &manifest.id,
         &manifest.manifest_version,
         manifest.tier,
         successes,
         &failures,
+        cancel.is_cancelled(),
     );
     PackSyncOutcome {
         source_id: manifest.id,
-        status: outcome_status(successes, &failures),
+        status,
         files_or_queries: successes as u32,
         observations_added: observations_added as u32,
         revisions: revisions as u32,
@@ -602,17 +605,18 @@ async fn sync_datasaudi(
             Err(error) => failures.push(format!("{}: {error}", query.cube)),
         }
     }
-    finish_source(
+    let status = finish_source(
         database,
         &manifest.id,
         &manifest.manifest_version,
         manifest.tier,
         successes,
         &failures,
+        cancel.is_cancelled(),
     );
     PackSyncOutcome {
         source_id: manifest.id,
-        status: outcome_status(successes, &failures),
+        status,
         files_or_queries: successes as u32,
         observations_added: observations_added as u32,
         revisions: revisions as u32,
@@ -680,14 +684,18 @@ fn finish_source(
     tier: SourceTier,
     successes: usize,
     failures: &[String],
-) {
-    let status = outcome_status(successes, failures);
-    let message = (!failures.is_empty()).then(|| {
-        format!(
-            "{} item(s) could not be refreshed. Any data already on this device is unchanged.",
-            failures.len()
+    stopped: bool,
+) -> PackSourceStatus {
+    let (status, message) = if stopped {
+        (
+            PackSourceStatus::Stale,
+            Some("Refresh stopped. Saved items remain available.".to_owned()),
         )
-    });
+    } else {
+        (outcome_status(successes, failures), (!failures.is_empty()).then(|| {
+            format!("{} item(s) could not be refreshed. Previous data for those items is still available.", failures.len())
+        }))
+    };
     let _ = store::mark_source(
         database,
         id,
@@ -697,6 +705,7 @@ fn finish_source(
         None,
         message.as_deref(),
     );
+    status
 }
 
 fn failed_outcome(source_id: &str, status: PackSourceStatus, error: String) -> PackSyncOutcome {

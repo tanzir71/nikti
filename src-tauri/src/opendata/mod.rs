@@ -141,6 +141,16 @@ pub fn snapshot(database: &Database, document_id: &str) -> Result<Option<PublicS
     }).map_err(|error| error.to_string())
 }
 
+// Events carry the same message ID as the saved report. The ordinal keeps
+// simultaneous requests to the same connector separate until final aggregation.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FetchProgress<'a> {
+    message_id: Uuid,
+    ordinal: usize,
+    receipt: &'a FetchReceipt,
+}
+
 pub async fn fetch(
     app: &AppHandle,
     source_database: &Database,
@@ -161,50 +171,42 @@ pub async fn fetch(
     planned_sources.sort();
     planned_sources.dedup();
     let mut receipts = local_receipts(report_database, &frame)?;
-    for source in &planned_sources {
-        let receipt = receipt(source, FetchStatus::Queued, 0, None);
-        let _ = app.emit("conversation-fetch", &receipt);
+    let publish = |ordinal:usize, receipt:&FetchReceipt| {
+        let _ = app.emit("conversation-fetch", FetchProgress { message_id, ordinal, receipt });
+    };
+    for (ordinal, (source,_)) in calls.iter().enumerate() {
+        publish(ordinal,&receipt(source, FetchStatus::Queued, 0, None));
     }
-    let futures = calls.into_iter().map(|(source, mut query)| async move {
-        let enabled = source_enabled(source_database, &source).unwrap_or(true);
-        if offline || !enabled {
-            return receipt(
-                &source,
-                FetchStatus::Skipped,
-                0,
-                Some(if offline {
-                    "offline".into()
-                } else {
-                    "disabled".into()
-                }),
-            );
-        }
-        query.offline = false;
-        let fetching = receipt(&source, FetchStatus::Fetching, 0, None);
-        let _ = app.emit("conversation-fetch", &fetching);
-        match sync::run_source(source_database, http, &source, &query, cancel).await {
-            Ok(result) => {
-                let error = result.check.not_checked_reason.clone();
-                let status = if error.is_some() {
-                    FetchStatus::Failed
-                } else if result.claim_count == 0 {
-                    FetchStatus::Empty
-                } else if result.cache_hit {
-                    FetchStatus::CacheHit
-                } else {
-                    FetchStatus::Ok
-                };
-                let mut completed = receipt(&source, status, result.claim_count, error);
-                completed.as_of = latest_as_of(source_database, &source);
-                completed
+    let futures = calls.into_iter().enumerate().map(|(ordinal,(source, mut query))| async move {
+        let enabled = source_enabled(source_database, &source).unwrap_or(false);
+        let completed = if offline || !enabled {
+            receipt(&source,FetchStatus::Skipped,0,Some(if offline {
+                "offline".into()
+            } else { "disabled".into() }))
+        } else {
+            query.offline = false;
+            publish(ordinal,&receipt(&source,FetchStatus::Fetching,0,None));
+            match sync::run_source(source_database,http,&source,&query,cancel).await {
+                Ok(result) => {
+                    let error=result.check.not_checked_reason.clone();
+                    let status=if error.is_some() {
+                        FetchStatus::Failed
+                    } else if result.claim_count==0 {
+                        FetchStatus::Empty
+                    } else if result.cache_hit {
+                        FetchStatus::CacheHit
+                    } else { FetchStatus::Ok };
+                    let mut completed=receipt(&source,status,result.claim_count,error);
+                    completed.as_of=latest_as_of(source_database,&source);
+                    completed
+                }
+                Err(error)=>receipt(&source,FetchStatus::Failed,0,Some(error.to_string())),
             }
-            Err(error) => receipt(&source, FetchStatus::Failed, 0, Some(error.to_string())),
-        }
+        };
+        publish(ordinal,&completed);
+        completed
     });
     let completed = join_all(futures).await;
-    for completed_receipt in &completed {
-        let _ = app.emit("conversation-fetch", completed_receipt);
-    }
     receipts.extend(
         planned_sources
             .into_iter()
@@ -313,10 +315,16 @@ pub fn set_source_enabled(database: &Database, source: &str, enabled: bool) -> R
     {
         return Err("unknown public source".into());
     }
-    database.with_connection(|connection| connection.execute(
-        "INSERT INTO source_preferences(connector_id,enabled,updated_at) VALUES(?1,?2,unixepoch()) ON CONFLICT(connector_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at",
-        params![source, enabled],
-    ).map(|_| ())).map_err(|error| error.to_string())
+    if source=="sec_edgar" && enabled && crate::sources::connectors::sec_edgar::user_agent().is_err(){
+        return Err("Add an SEC contact in Settings before enabling Company filings.".into());
+    }
+    database.with_connection(|connection|{
+        let tx=connection.transaction()?;
+        tx.execute("INSERT INTO source_preferences(connector_id,enabled,updated_at) VALUES(?1,?2,unixepoch())
+            ON CONFLICT(connector_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at",params![source,enabled])?;
+        tx.execute("UPDATE egress_allowlist SET enabled=?2 WHERE owner=?1 AND kind='public_data'",params![source,enabled])?;
+        tx.commit()
+    }).map_err(|e|e.to_string())
 }
 
 pub fn set_offline(database: &Database, value: bool) -> Result<(), String> {
@@ -341,7 +349,7 @@ pub fn offline(database: &Database) -> Result<bool, String> {
         .map(|value| value.as_deref() != Some("false"))
 }
 
-fn source_enabled(database: &Database, source: &str) -> Result<bool, String> {
+pub(crate) fn source_enabled(database: &Database, source: &str) -> Result<bool, String> {
     database
         .with_connection(|connection| {
             connection
@@ -353,7 +361,7 @@ fn source_enabled(database: &Database, source: &str) -> Result<bool, String> {
                 .optional()
         })
         .map_err(|error| error.to_string())
-        .map(|value| value.unwrap_or(source != "opensanctions"))
+        .map(|value| value.unwrap_or(false))
 }
 
 fn plan(frame: &IntentFrame) -> Vec<(String, SourceQuery)> {

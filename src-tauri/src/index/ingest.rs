@@ -84,7 +84,23 @@ pub fn ingest_document_with_metadata(
     document: &DocumentInput,
     embedder: &impl Embedder,
     metadata: &[(String, String)],
+    progress: impl FnMut(usize, usize),
+) -> Result<IngestOutcome, IngestError> {
+    ingest_document_with_publication(database, document, embedder, metadata, progress, None)
+}
+
+/// The publisher runs inside the index transaction and must use only that
+/// connection. It cannot expose a Library entry before its text is searchable.
+pub(crate) type PublishDocument<'a> =
+    dyn Fn(&rusqlite::Transaction<'_>, &str) -> rusqlite::Result<()> + 'a;
+
+pub(crate) fn ingest_document_with_publication(
+    database: &Database,
+    document: &DocumentInput,
+    embedder: &impl Embedder,
+    metadata: &[(String, String)],
     mut progress: impl FnMut(usize, usize),
+    publish: Option<&PublishDocument<'_>>,
 ) -> Result<IngestOutcome, IngestError> {
     if document.source != "local" {
         return Err(IngestError::InvalidSource(document.source.clone()));
@@ -112,8 +128,15 @@ pub fn ingest_document_with_metadata(
                 |row| row.get::<_, String>(0),
             )
             .optional()?;
-        Ok(stored_hash.as_deref() == Some(&content_hash)
-            && stored_model.as_deref() == Some(embedder.model_id()))
+        let unchanged = stored_hash.as_deref() == Some(&content_hash)
+            && stored_model.as_deref() == Some(embedder.model_id());
+        if unchanged && let Some(publish) = publish {
+            let tx = connection.transaction()?;
+            publish(&tx, &document.id)?;
+            crate::insights::capture(&tx, &document.id)?;
+            tx.commit()?;
+        }
+        Ok(unchanged)
     })?;
 
     if unchanged {
@@ -222,6 +245,10 @@ pub fn ingest_document_with_metadata(
                 params![key,value],
             )?;
         }
+        if let Some(publish) = publish {
+            publish(&transaction, &document.id)?;
+        }
+        crate::insights::capture(&transaction, &document.id)?;
         transaction.execute("UPDATE data_epoch SET value = value + 1 WHERE id = 1", [])?;
         transaction.commit()?;
         Ok(())

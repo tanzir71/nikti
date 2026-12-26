@@ -61,7 +61,7 @@ pub fn import_with_progress(
     bytes: &[u8],
     progress: impl FnMut(usize, usize),
 ) -> Result<ImportedPdf, PdfError> {
-    if !file_name.to_ascii_lowercase().ends_with(".docx") || company.trim().is_empty() {
+    if !file_name.to_ascii_lowercase().ends_with(".docx") {
         return Err(PdfError::Invalid(
             "Choose a DOCX and a portfolio company".into(),
         ));
@@ -73,7 +73,7 @@ pub fn import_with_progress(
             |r| r.get(0),
         )
     })?;
-    if !exists {
+    if !company.is_empty() && !exists {
         return Err(PdfError::Invalid(
             "company must be an existing portfolio entity".into(),
         ));
@@ -150,7 +150,7 @@ pub fn import_with_progress(
         let input = DocumentInput {
             id: document_id.clone(),
             source: "local".into(),
-            company_id: Some(company.into()),
+            company_id: (!company.is_empty()).then(||company.into()),
             relative_path: Some(view_path),
             backend_record_id: Some(format!("local:{digest}")),
             raw_content: bytes.to_vec(),

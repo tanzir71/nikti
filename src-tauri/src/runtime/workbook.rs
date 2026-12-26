@@ -31,6 +31,9 @@ pub struct WorkbookEntity {
     pub name: String,
     pub cr_number: Option<String>,
     pub tadawul_symbol: Option<String>,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub weight: Option<String>,
     pub source: WorkbookCellSource,
 }
 
@@ -121,6 +124,7 @@ pub fn parse_portfolio(
     let company_id_column = find_header(&headers, &["company_id", "entity_id"]);
     let cr_column = find_header(&headers, &["cr_number", "commercial_registration"]);
     let symbol_column = find_header(&headers, &["tadawul_symbol", "symbol"]);
+    let weight_column = find_header(&headers, &["weight", "weight_percent", "allocation"]);
     let metric_column = find_header(&headers, &["metric"]);
     let period_column = find_header(&headers, &["period"]);
     let value_column = find_header(&headers, &["value"]);
@@ -163,6 +167,7 @@ pub fn parse_portfolio(
             name: company.clone(),
             cr_number,
             tadawul_symbol: symbol,
+            weight: optional_at(row, weight_column),
             source: company_source,
         });
 
@@ -214,6 +219,7 @@ pub fn parse_portfolio(
                     name: counterparty.clone(),
                     cr_number: None,
                     tadawul_symbol: None,
+                    weight: None,
                     source: WorkbookCellSource {
                         sheet: sheet.clone(),
                         cell: cell_address(
@@ -303,6 +309,7 @@ pub fn persist_portfolio(
                     .cr_number
                     .iter()
                     .map(|value| ("cr_number".to_owned(), value.clone()))
+                    .chain(entity.weight.iter().map(|value| ("weight".to_owned(),value.trim_end_matches('%').to_string())))
                     .chain(
                         entity
                             .tadawul_symbol
@@ -317,7 +324,7 @@ pub fn persist_portfolio(
                  ) VALUES (?1, 'company', ?2, '[]', ?3, 1)
                  ON CONFLICT(id) DO UPDATE SET
                     canonical_name = excluded.canonical_name,
-                    external_ids = excluded.external_ids,
+                    external_ids = json_patch(entities.external_ids, excluded.external_ids),
                     in_portfolio = 1",
                 params![entity.id, entity.name, external_ids],
             )?;
@@ -401,6 +408,7 @@ pub fn persist_manual_entities(
                 name,
                 cr_number: None,
                 tadawul_symbol: None,
+                weight: None,
                 source: WorkbookCellSource {
                     sheet: "Manual".into(),
                     cell: "A1".into(),
@@ -616,7 +624,7 @@ fn normalize_relationship(value: &str) -> Result<String, WorkbookError> {
     }
 }
 
-fn derive_entity_id(
+pub(crate) fn derive_entity_id(
     name: &str,
     explicit_id: Option<&str>,
     cr_number: Option<&str>,

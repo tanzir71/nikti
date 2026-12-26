@@ -12,7 +12,10 @@ use crate::{
     index::{
         database::{Database, DatabaseError},
         embedding::DeterministicLocalEmbedder,
-        ingest::{ChunkInput, DocumentInput, IngestError, ingest_document_with_progress},
+        ingest::{
+            ChunkInput, DocumentInput, IngestError, PublishDocument,
+            ingest_document_with_publication,
+        },
     },
 };
 
@@ -281,6 +284,7 @@ pub fn import_with_progress(
         page_count,
         chunks,
         progress,
+        None,
     )
 }
 
@@ -302,11 +306,12 @@ pub fn import_thread_attachment_with_progress(
         page_count,
         chunks,
         progress,
+        None,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn import_with_optional_company(
+pub(crate) fn import_with_optional_company(
     database: &Database,
     app_data_dir: &Path,
     file_name: &str,
@@ -315,6 +320,7 @@ fn import_with_optional_company(
     page_count: u32,
     chunks: Vec<PdfTextChunk>,
     progress: impl FnMut(usize, usize),
+    publish: Option<&PublishDocument<'_>>,
 ) -> Result<ImportedPdf, PdfError> {
     validate_import(file_name, company_id, bytes, page_count, &chunks)?;
     if let Some(company_id) = company_id {
@@ -396,9 +402,14 @@ fn import_with_optional_company(
             })
             .collect(),
     };
-    if let Err(error) =
-        ingest_document_with_progress(database, &document, &DeterministicLocalEmbedder, progress)
-    {
+    if let Err(error) = ingest_document_with_publication(
+        database,
+        &document,
+        &DeterministicLocalEmbedder,
+        &[],
+        progress,
+        publish,
+    ) {
         if created_file {
             let _ = std::fs::remove_file(&absolute_path);
         }

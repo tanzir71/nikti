@@ -226,7 +226,9 @@ async function copyChartPng(root: HTMLElement, title: string) {
   }
   const width = Math.max(svg.clientWidth, 960);
   const height = Math.max(svg.clientHeight, 540);
-  const source = new XMLSerializer().serializeToString(svg);
+  const styles = getComputedStyle(root);
+  const source = new XMLSerializer().serializeToString(svg)
+    .replace(/var\((--[\w-]+)\)/g, (_, name) => styles.getPropertyValue(name).trim());
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const image = await loadImage(url);
@@ -235,7 +237,7 @@ async function copyChartPng(root: HTMLElement, title: string) {
     canvas.height = height * 2;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas rendering is unavailable.');
-    context.fillStyle = '#111713';
+    context.fillStyle = styles.getPropertyValue('--bg-surface').trim();
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob>((resolve, reject) => {

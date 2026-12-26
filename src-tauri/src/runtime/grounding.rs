@@ -134,12 +134,35 @@ pub fn collect_cards(
         limit.min(HARD_CARD_LIMIT)
     };
     let selected_document = crate::coverage::publications::selected_document(query);
+    let relationships = selected_document.is_none() && query_requests_relationships(query);
+    let comparative = selected_document.is_none() && query_requests_comparison(query);
+    let pair: Option<[String; 2]> = if relationships || comparative {
+        super::resolve_turn::catalogue_matches(database, query)
+            .map_err(GroundingError::InvalidOutput)?
+            .try_into()
+            .ok()
+    } else {
+        None
+    };
+    let pair_relationship =
+        relationships && pair.is_some() && !super::resolve_turn::is_comparative(query);
     let mut candidates = if let Some(id) = selected_document {
         collect_selected_publication(database, id, query)?
+    } else if pair_relationship {
+        // A mention of either company alone is not evidence of a connection.
+        // Require an actual link before adding context to a multi-part idea.
+        let mut edges = collect_edge_cards(database, query, pair.as_ref())?;
+        let question = normalize(query);
+        if !edges.is_empty()
+            && (question.contains("what changed") || question.contains("fresh evidence"))
+        {
+            edges.extend(collect_fact_cards(database, query)?);
+        }
+        edges
     } else {
         collect_fact_cards(database, query)?
     };
-    if selected_document.is_none() {
+    if selected_document.is_none() && !pair_relationship {
         candidates.extend(collect_public_cards(database, query)?);
         candidates.extend(collect_chunk_cards(
             database,
@@ -147,8 +170,8 @@ pub fn collect_cards(
             query,
             if deep_research { 8 } else { 4 },
         )?);
-        if query_requests_relationships(query) {
-            candidates.extend(collect_edge_cards(database, query)?);
+        if relationships {
+            candidates.extend(collect_edge_cards(database, query, pair.as_ref())?);
         }
         candidates.extend(collect_finding_cards(database, thread_id, query)?);
     }
@@ -163,7 +186,15 @@ pub fn collect_cards(
     });
     let mut dedup = BTreeSet::new();
     candidates.retain(|card| dedup.insert(card.dedup_key.clone()));
-    let comparative = query_requests_comparison(query);
+    if pair_relationship {
+        candidates.sort_by_key(|candidate| candidate.kind != EvidenceKind::Edge);
+    }
+    let comparative = comparative
+        && !pair_relationship
+        && match pair.as_ref() {
+            Some(names) => promote_pair(&mut candidates, names, query),
+            None => true,
+        };
     candidates.truncate(
         requested_limit
             .saturating_sub(usize::from(comparative))
@@ -202,6 +233,105 @@ pub fn collect_cards(
         cards.push(comparison);
     }
     Ok(cards)
+}
+
+// Choose both sides before applying the evidence budget. An older period for
+// the first company is not a replacement for the second company's filing.
+fn promote_pair(candidates: &mut [PendingCard], names: &[String; 2], query: &str) -> bool {
+    #[derive(Default)]
+    struct Observations {
+        indices: [Option<usize>; 2],
+        conflict: bool,
+    }
+    let mut pairs = BTreeMap::new();
+    let requested = super::router::metric_ids(query);
+    let periods = super::router::period_tokens(query)
+        .into_iter()
+        .filter(|period| period != "LATEST")
+        .map(|period| period.replace(' ', ""))
+        .collect::<BTreeSet<_>>();
+    let mut eligible_metrics = BTreeMap::new();
+    for (index, card) in candidates.iter().enumerate() {
+        let Some(series) = &card.series_key else {
+            continue;
+        };
+        let Some(side) = names.iter().position(|name| name == &series.entity_name) else {
+            continue;
+        };
+        if !periods.is_empty() {
+            let period = series.period.to_ascii_uppercase().replace(' ', "");
+            let year = period.strip_prefix("FY").unwrap_or(&period);
+            if !periods.contains(&period)
+                && !(year.len() == 4 && (periods.contains(year) || periods.contains(&format!("FY{year}")))) {
+                continue;
+            }
+        }
+        if !requested.is_empty() && !*eligible_metrics.entry(series.metric.as_str()).or_insert_with(|| {
+            super::router::metric_ids(&series.metric).iter().any(|metric| requested.contains(metric))
+        }) {
+            continue;
+        }
+        let Some(value) = card
+            .exact_value
+            .as_deref()
+            .and_then(|text| super::tools::parse_exact_decimal(text).ok())
+        else {
+            continue;
+        };
+        let key = (&series.metric, &series.period, &series.unit);
+        let observations = pairs.entry(key).or_insert_with(Observations::default);
+        if let Some(previous) = observations.indices[side] {
+            let earlier = &candidates[previous];
+            if earlier
+                .exact_value
+                .as_deref()
+                .and_then(|text| super::tools::parse_exact_decimal(text).ok())
+                != Some(value)
+                || earlier
+                    .series_key
+                    .as_ref()
+                    .is_none_or(|key| key.entity_id != series.entity_id)
+            {
+                observations.conflict = true;
+            }
+        } else {
+            observations.indices[side] = Some(index);
+        }
+    }
+    let best = pairs
+        .into_values()
+        .filter(|obs| !obs.conflict)
+        .filter_map(|obs| {
+            let [Some(a), Some(b)] = obs.indices else {
+                return None;
+            };
+            let left = &candidates[a];
+            let right = &candidates[b];
+            let series = left.series_key.as_ref()?;
+            if series.entity_id == right.series_key.as_ref()?.entity_id {
+                return None;
+            }
+            Some((
+                (left.relevance + right.relevance, series.period_ordinal),
+                [a, b],
+            ))
+        })
+        .max_by_key(|(rank, _)| *rank);
+    let Some((_, [mut a, mut b])) = best else {
+        return false;
+    };
+    let text = normalize(query);
+    drop(eligible_metrics);
+    if let (Some(first), Some(second)) = (
+        text.find(&normalize(&names[0])),
+        text.find(&normalize(&names[1])),
+    ) && second < first
+    {
+        std::mem::swap(&mut a, &mut b);
+    }
+    candidates.swap(0, a);
+    candidates.swap(1, if b == 0 { a } else { b });
+    true
 }
 
 fn collect_selected_publication(
@@ -266,6 +396,11 @@ pub fn with_derived_cards(mut cards: Vec<EvidenceCard>) -> Vec<EvidenceCard> {
             let Some(current_key) = current_card.series_key.as_ref() else {
                 continue;
             };
+            if current_key.unit != prior_key.unit
+                || current_key.period_ordinal == prior_key.period_ordinal
+            {
+                continue;
+            }
             let change = (current - prior) / prior.abs() * Decimal::ONE_HUNDRED;
             let id = format!("D{}", derived.len() + 1);
             let direction = if change.is_sign_negative() {
@@ -541,13 +676,14 @@ fn period_year(period: &str) -> Option<String> {
 }
 
 fn card_decimal(card: &EvidenceCard) -> Option<Decimal> {
-    card.values.values().find_map(|value| {
-        let filtered = value
-            .chars()
-            .filter(|character| character.is_ascii_digit() || matches!(character, '-' | '+' | '.'))
-            .collect::<String>();
-        filtered.parse().ok()
-    })
+    // mask_summary assigns the amount before any numbers in the period,
+    // issuer or label. BTreeMap lexical order would put V10 before V9.
+    let value = primary_value(card).or_else(|| {
+        (card.source_kind == SourceKind::Derived)
+            .then(|| card.values.get(&card.id))
+            .flatten()
+    })?;
+    super::tools::parse_exact_decimal(value).ok()
 }
 
 fn period_family_name(period: &str) -> String {
@@ -674,7 +810,7 @@ fn comparison_card(cards: &[EvidenceCard], include_delta: bool) -> Option<Eviden
                 id: String::new(),
                 kind: EvidenceKind::Fact,
                 label: format!("Deterministic comparison · {}", left_key.metric),
-                summary,
+                summary: format!("{summary} | from {}, {}", left.id, right.id),
                 values,
                 series_key: None,
                 citation: None,
@@ -689,6 +825,9 @@ fn comparison_card(cards: &[EvidenceCard], include_delta: bool) -> Option<Eviden
 }
 
 fn query_requests_comparison(query: &str) -> bool {
+    if super::resolve_turn::is_comparative(query) {
+        return true;
+    }
     let normalized = normalize(query);
     [
         "compare",
@@ -1032,7 +1171,9 @@ pub fn verify(answer: &GroundedAnswer, offered: &[EvidenceCard]) -> Verification
 }
 
 fn derived_sources(card: &EvidenceCard) -> Vec<String> {
-    if card.source_kind != SourceKind::Derived || !card.id.starts_with('D') {
+    if card.source_kind != SourceKind::Derived
+        || !(card.id.starts_with('D') || card.label.starts_with("Deterministic comparison · "))
+    {
         return Vec::new();
     }
     card.summary
@@ -1822,34 +1963,48 @@ pub fn render_answer(
 /// workspace uses this path so its complete guided loop remains available on a
 /// fresh, offline installation with no account and no configured model.
 pub fn compose_deterministic_answer(cards: &[EvidenceCard]) -> GroundedAnswer {
-    let cited = cards.iter().take(4).collect::<Vec<_>>();
-    let values = cited
-        .iter()
-        .flat_map(|card| card.values.keys())
-        .take(4)
-        .map(|key| format!("{{{key}}}"))
-        .collect::<Vec<_>>();
     let mut claims = Vec::new();
-    if !values.is_empty() {
-        let subject = if values.len() == 1 {
-            "The cited record reports"
+    // Keep the company, period and unit alongside each amount. The summaries
+    // for facts and edges are templates built in Rust, already masked by
+    // mask_summary. Never promote a free-form document excerpt to a claim.
+    let comparison = cards.iter().find(|card| {
+        card.source_kind == SourceKind::Derived
+            && card.label.starts_with("Deterministic comparison · ")
+    });
+    let inputs = comparison.map(derived_sources).unwrap_or_default();
+    let rows = cards.iter().filter(|card| {
+        card.source_kind != SourceKind::Derived
+            && (card.kind == EvidenceKind::Edge || card.series_key.is_some())
+            && (inputs.is_empty() || inputs.contains(&card.id))
+    });
+    for card in rows.take(4).chain(comparison) {
+        let line = if card.source_kind == SourceKind::Derived {
+            card.summary
+                .split_once(" | from ")
+                .map_or(card.summary.as_str(), |(line, _)| line)
         } else {
-            "The cited records report"
+            &card.summary
         };
+        if line.is_empty() || line.chars().count() > 320 || line.contains(['|', '\r', '\n']) {
+            continue;
+        }
+        let Ok(text) = ComposedText::new(line) else {
+            continue;
+        };
+        let mut card_ids = vec![card.id.clone()];
+        card_ids.extend(derived_sources(card));
         claims.push(GroundedClaim {
-            text: ComposedText::unverified(format!(
-                "{subject} {} for the requested company and period.",
-                join_words(&values)
-            )),
-            card_ids: cited.iter().map(|card| card.id.clone()).collect(),
+            text,
+            card_ids,
             figures: BTreeMap::new(),
         });
-    } else if !cited.is_empty() {
+    }
+    if claims.is_empty() && !cards.is_empty() {
         claims.push(GroundedClaim {
             text: ComposedText::unverified(
-                "The cited local evidence records the requested relationship or review context.",
+                "Open the cited records to review the available evidence.",
             ),
-            card_ids: cited.iter().map(|card| card.id.clone()).collect(),
+            card_ids: cards.iter().take(4).map(|card| card.id.clone()).collect(),
             figures: BTreeMap::new(),
         });
     }
@@ -1865,21 +2020,8 @@ pub fn compose_deterministic_answer(cards: &[EvidenceCard]) -> GroundedAnswer {
     }
 }
 
-fn join_words(values: &[String]) -> String {
-    match values {
-        [] => String::new(),
-        [only] => only.clone(),
-        [left, right] => format!("{left} and {right}"),
-        many => format!(
-            "{}, and {}",
-            many[..many.len() - 1].join(", "),
-            many.last().expect("non-empty values")
-        ),
-    }
-}
-
 pub fn deterministic_no_evidence_reply() -> &'static str {
-    "I could not find supporting evidence for this request. Check the source outcomes below, or attach a filing, sync company data, or name a different entity and period."
+    "The available records don’t answer this question. Try a different company or period, or attach a filing."
 }
 
 fn collect_fact_cards(
@@ -2186,36 +2328,43 @@ fn collect_chunk_cards(
 fn collect_edge_cards(
     database: &Database,
     query: &str,
+    pair: Option<&[String; 2]>,
 ) -> Result<Vec<PendingCard>, GroundingError> {
     let rows = database.with_connection(|connection| {
         let mut statement = connection.prepare(
             "SELECT source.canonical_name, edge.kind, target.canonical_name, edge.period,
                     edge.value, edge.unit, edge.source_document_id, edge.source_page,
-                    edge.source_bbox, edge.backend_record_id, edge.fetched_at, edge.confidence
-             FROM edges edge
+                    edge.source_bbox, edge.citation_record_id, edge.citation_as_of, edge.confidence
+             FROM edges_cited edge
              JOIN entities source ON source.id = edge.src
              JOIN entities target ON target.id = edge.dst
              JOIN documents document ON document.id = edge.source_document_id
-             WHERE source.in_portfolio = 1 OR target.in_portfolio = 1
+             WHERE (source.in_portfolio = 1 OR target.in_portfolio = 1)
+               AND document.stale = 0 AND edge.extraction_method != 'model_extracted'
+               AND (?1 IS NULL OR (source.canonical_name=?1 AND target.canonical_name=?2)
+                               OR (source.canonical_name=?2 AND target.canonical_name=?1))
              ORDER BY edge.fetched_at DESC, edge.id DESC LIMIT 240",
         )?;
         statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<String>>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, u32>(7)?,
-                    row.get::<_, String>(8)?,
-                    row.get::<_, String>(9)?,
-                    row.get::<_, i64>(10)?,
-                    row.get::<_, f32>(11)?,
-                ))
-            })?
+            .query_map(
+                [pair.map(|p| p[0].as_str()), pair.map(|p| p[1].as_str())],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, u32>(7)?,
+                        row.get::<_, String>(8)?,
+                        row.get::<_, String>(9)?,
+                        row.get::<_, i64>(10)?,
+                        row.get::<_, f32>(11)?,
+                    ))
+                },
+            )?
             .collect::<Result<Vec<_>, _>>()
     })?;
     let mut cards = Vec::new();
@@ -2234,7 +2383,8 @@ fn collect_edge_cards(
         confidence,
     ) in rows
     {
-        let relevance = relevance_score(query, [source.as_str(), kind.as_str(), target.as_str()]);
+        let relevance = relevance_score(query, [source.as_str(), kind.as_str(), target.as_str()])
+            + i32::from(pair.is_some());
         if relevance == 0 {
             continue;
         }
@@ -2255,7 +2405,7 @@ fn collect_edge_cards(
             series_key: None,
             citation: Some(Citation {
                 document_id: document.clone(),
-                backend_record_id: record,
+                backend_record_id: record.clone(),
                 page,
                 bbox: parse_bbox(&bbox),
                 record_as_of: timestamp(fetched),
@@ -2264,7 +2414,10 @@ fn collect_edge_cards(
             as_of: timestamp(fetched),
             confidence,
             relevance,
-            dedup_key: format!("{document}|{page}|{kind}|{}", period.unwrap_or_default()),
+            dedup_key: format!(
+                "{document}|{page}|{record}|{source}|{kind}|{target}|{}",
+                period.unwrap_or_default()
+            ),
         });
     }
     Ok(cards)
@@ -2426,6 +2579,9 @@ fn normalize(value: &str) -> String {
 }
 
 fn query_requests_relationships(query: &str) -> bool {
+    if super::resolve_turn::asks_about_relationship(query) {
+        return true;
+    }
     let normalized = normalize(query);
     [
         "relationship",
@@ -2806,6 +2962,112 @@ mod tests {
     }
 
     #[test]
+    fn amount_precedes_year_even_when_placeholder_order_crosses_ten() {
+        let mut item = card("E1", "V1", "unused");
+        let mut next = 9;
+        (item.summary, item.values) = mask_summary(
+            "North Works · Revenue · FY2024 · {VALUE}",
+            Some("(1,230.50) SAR"),
+            &mut next,
+        );
+        assert_eq!(item.values["V10"], "2024");
+        assert_eq!(card_decimal(&item), Some(Decimal::new(-123050, 2)));
+    }
+
+    #[test]
+    fn named_pair_uses_a_common_period_and_keeps_direction_and_sources() {
+        let make = |name: &str, period: &str, value: &str, unit: &str| {
+            let mut series = card("unused", "V1", value).series_key.unwrap();
+            series.entity_id = name.into();
+            series.entity_name = name.into();
+            series.period = period.into();
+            series.period_ordinal = canonical_period_ordinal(period).unwrap();
+            series.unit = Some(unit.into());
+            PendingCard {
+                kind: EvidenceKind::Fact,
+                label: name.into(),
+                raw_summary: format!("{name} · revenue · {period} · {{VALUE}}"),
+                exact_value: Some(format!("{value} {unit}")),
+                series_key: Some(series),
+                citation: None,
+                source_kind: SourceKind::LocalDocument,
+                as_of: DateTime::<Utc>::UNIX_EPOCH,
+                confidence: 1.0,
+                relevance: 1,
+                dedup_key: String::new(),
+            }
+        };
+        let names = ["North Works".into(), "South Glass".into()];
+        let query = "Compare South Glass with North Works";
+        let mut rows = vec![
+            make("North Works", "FY2025", "600", "SAR"),
+            make("North Works", "FY2024", "500", "SAR"),
+            make("South Glass", "FY2025", "700", "USD"),
+        ];
+        assert!(!promote_pair(&mut rows, &names, query));
+        rows.push(make("South Glass", "FY2024", "450", "SAR"));
+        for request in [
+            "Compare South Glass and North Works revenue in FY2025",
+            "Compare South Glass and North Works total assets",
+        ] {
+            assert!(!promote_pair(&mut rows, &names, request));
+        }
+        assert!(promote_pair(&mut rows, &names, query));
+        assert_eq!(rows[0].exact_value.as_deref(), Some("450 SAR"));
+        assert_eq!(rows[1].exact_value.as_deref(), Some("500 SAR"));
+        rows.push(make("South Glass", "FY2024", "470", "SAR"));
+        assert!(!promote_pair(&mut rows, &names, query));
+    }
+
+    #[test]
+    fn relationship_cards_are_bound_to_the_pair_in_either_direction() {
+        let db = Database::open_in_memory().unwrap();
+        db.with_connection(|conn| {
+            conn.execute_batch(
+                "INSERT INTO entities(id,kind,canonical_name,aliases,in_portfolio) VALUES
+                ('a','company','North Works','[]',1),
+                ('b','company','South Glass','[]',1),
+                ('c','company','West Paper','[]',1);
+             INSERT INTO documents(id,source,content_hash) VALUES('note','local','abc');
+             INSERT INTO edges(src,dst,kind,confidence,extraction_method,backend_record_id,
+                 source_document_id,source_page,source_bbox,fetched_at) VALUES
+                ('b','a','supplier',1,'deterministic','wanted','note',1,'{}',1),
+                ('a','c','supplier',1,'deterministic','elsewhere','note',1,'{}',2),
+                ('a','b','supplier',1,'model_extracted','pending','note',1,'{}',3);",
+            )
+        })
+        .unwrap();
+        let cards = collect_cards(
+            &db,
+            Uuid::new_v4(),
+            "Show the relationship between North Works and South Glass.",
+            false,
+            12,
+        )
+        .unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(
+            cards[0].citation.as_ref().unwrap().backend_record_id,
+            "wanted"
+        );
+        let answer = verify(&compose_deterministic_answer(&cards), &cards).answer;
+        let (text, _) = render_answer(&answer, &cards).unwrap();
+        assert!(text.contains("South Glass · supplier · North Works"));
+        assert!(!text.contains("West Paper"));
+        assert!(
+            collect_cards(
+                &db,
+                Uuid::new_v4(),
+                "Show the relationship between West Paper and South Glass.",
+                false,
+                12
+            )
+            .unwrap()
+            .is_empty()
+        );
+    }
+
+    #[test]
     fn deterministic_sample_answer_is_verified_and_uses_exact_card_values() {
         let offered = [card("E1", "V1", "4,183,000 SAR")];
         let candidate = compose_deterministic_answer(&offered);
@@ -2975,7 +3237,9 @@ mod tests {
         assert!(comparison.summary.contains("is higher than"));
         assert!(comparison.summary.contains("exact difference is {V10}"));
         assert_eq!(comparison.values["V10"], "25 SAR");
-        ComposedText::new(&comparison.summary).unwrap();
+        let (line, sources) = comparison.summary.split_once(" | from ").unwrap();
+        ComposedText::new(line).unwrap();
+        assert_eq!(sources, "E1, E2");
     }
 
     #[test]

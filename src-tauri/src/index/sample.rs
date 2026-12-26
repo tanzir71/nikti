@@ -46,7 +46,7 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
         )
         .optional()?;
     if current.is_some_and(|version| version >= fixture.version) {
-        return Ok(());
+        return exhibits(connection);
     }
 
     let transaction = connection.unchecked_transaction()?;
@@ -118,40 +118,6 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
                 source_document,
                 now,
             ],
-        )?;
-    }
-
-    let note_document = "sample-report-sample-horizon-logistics-FY2024";
-    let note_text = "Note 17 records a fictional guarantee from Example Horizon Logistics to Example Cedar Retail. This disclosure exists only in the sample filing note.";
-    transaction.execute(
-        "INSERT OR IGNORE INTO chunks(
-           document_id,ordinal,text,page,bbox,section,token_count,content_hash,
-           extraction_method,ocr_confidence
-         ) VALUES(?1,0,?2,7,'{}','Related parties',24,?3,'text',NULL)",
-        params![
-            note_document,
-            note_text,
-            hex::encode(Sha256::digest(note_text.as_bytes())),
-        ],
-    )?;
-    let chunk_id: i64 = transaction.query_row(
-        "SELECT id FROM chunks WHERE document_id=?1 AND ordinal=0",
-        [note_document],
-        |row| row.get(0),
-    )?;
-    use crate::index::ingest::Embedder;
-    let embedding = crate::index::embedding::DeterministicLocalEmbedder
-        .embed(note_text)
-        .map_err(rusqlite::Error::InvalidParameterName)?;
-    let vector_exists: bool = transaction.query_row(
-        "SELECT EXISTS(SELECT 1 FROM chunks_vec WHERE chunk_id=?1)",
-        [chunk_id],
-        |row| row.get(0),
-    )?;
-    if !vector_exists {
-        transaction.execute(
-            "INSERT INTO chunks_vec(chunk_id,embedding) VALUES(?1,?2)",
-            params![chunk_id, crate::index::ingest::f32_blob(&embedding)],
         )?;
     }
 
@@ -246,9 +212,159 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
                   'sample-run-v1','{}',?1,?1,0)",
         [now],
     )?;
-    for (index, severity) in [Severity::High, Severity::Medium, Severity::Low]
-        .into_iter()
-        .enumerate()
+    transaction.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,?2)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![FIXTURE_KEY, fixture.version.to_string()],
+    )?;
+    transaction.execute("UPDATE data_epoch SET value=value+1 WHERE id=1", [])?;
+    transaction.commit()?;
+    exhibits(connection)
+}
+
+// The generated financial tables have no ownership, guarantee or call notes.
+// Keep the text exhibits separately so the Library and the ledger resolve the
+// same page and digest. Upgrade isolated sample stores without resetting them.
+fn exhibits(connection: &Connection) -> rusqlite::Result<()> {
+    super::sample_claims::seed(connection)?;
+    crate::graph::lanes::seed_sample(connection)?;
+    if connection
+        .prepare("SELECT 1 FROM app_metadata WHERE key='sample.exhibits.v1'")?
+        .exists([])?
+    {
+        return Ok(());
+    }
+    let transaction = connection.unchecked_transaction()?;
+    let now = chrono::Utc::now().timestamp();
+    let bounds = r#"{"x1":0,"y1":0,"x2":1,"y2":1}"#;
+    let note_id = "demo-horizon-note";
+    let register_id = "demo-relationship-register";
+    let briefing_id = "demo-meridian-briefing";
+    let note_text = "Note 17 records a fictional guarantee from Example Horizon Logistics to Example Cedar Retail. This disclosure exists only in the sample filing note.";
+    let register = {
+        let mut edges = transaction.prepare(
+            "SELECT CASE WHEN r.adapter_id='sample-graph' THEN r.verbatim
+                ELSE a.canonical_name || ' · ' || r.kind || ' · ' || b.canonical_name END
+             FROM edges r JOIN entities a ON a.id=r.src JOIN entities b ON b.id=r.dst
+             WHERE r.adapter_id IN ('sample-fixture','sample-graph') ORDER BY r.id",
+        )?;
+        edges
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .join("\n")
+    };
+    for (id, company, title, section, text) in [
+        (
+            note_id,
+            Some("sample-horizon-logistics"),
+            "Horizon Logistics · Fictional filing note",
+            "Related parties",
+            note_text,
+        ),
+        (
+            register_id,
+            None,
+            "Fictional ownership and relationships",
+            "Relationships",
+            register.as_str(),
+        ),
+    ] {
+        let hash = hex::encode(Sha256::digest(text.as_bytes()));
+        transaction.execute(
+            "INSERT INTO documents(id,source,company_id,content_hash,page_count,indexed_at)
+             VALUES(?1,'local',?2,?3,0,?4)",
+            params![id, company, hash, now],
+        )?;
+        transaction.execute(
+            "INSERT INTO library_files(document_id,title,origin,collection)
+             VALUES(?1,?2,'Sample','filing')",
+            params![id, title],
+        )?;
+        if id == note_id {
+            // Keep the existing row id, including its vector, on older stores.
+            transaction.execute(
+                "UPDATE chunks SET document_id=?1,page=1,bbox=?2,token_count=?3
+                WHERE document_id='sample-report-sample-horizon-logistics-FY2024'
+                AND ordinal=0 AND section='Related parties' AND text=?4",
+                params![id, bounds, text.split_whitespace().count(), text],
+            )?;
+        }
+        transaction.execute("INSERT OR IGNORE INTO chunks(document_id,ordinal,text,page,bbox,section,token_count,content_hash)
+            VALUES(?1,0,?2,1,?3,?4,?5,?6)",params![id,text,bounds,section,text.split_whitespace().count(),hash])?;
+        let chunk_id: i64 = transaction.query_row(
+            "SELECT id FROM chunks WHERE document_id=?1 AND ordinal=0",
+            [id],
+            |r| r.get(0),
+        )?;
+        if !transaction
+            .prepare("SELECT 1 FROM chunks_vec WHERE chunk_id=?1")?
+            .exists([chunk_id])?
+        {
+            use crate::index::ingest::Embedder;
+            let vector = crate::index::embedding::DeterministicLocalEmbedder
+                .embed(text)
+                .map_err(rusqlite::Error::InvalidParameterName)?;
+            transaction.execute(
+                "INSERT INTO chunks_vec(chunk_id,embedding) VALUES(?1,?2)",
+                params![chunk_id, crate::index::ingest::f32_blob(&vector)],
+            )?;
+        }
+    }
+    transaction.execute(
+        "DELETE FROM chunks WHERE document_id=?1 AND section='Ownership'",
+        [briefing_id],
+    )?;
+    transaction.execute("DELETE FROM file_insights WHERE document_id IN (?1,'sample-report-sample-horizon-logistics-FY2024')", [briefing_id])?;
+    transaction.execute(
+        "UPDATE edges SET source_document_id=?1,source_page=1,source_bbox=?2,
+        verbatim=CASE WHEN adapter_id='sample-graph' THEN verbatim ELSE
+            (SELECT canonical_name FROM entities WHERE id=edges.src) || ' · ' || kind || ' · ' ||
+            (SELECT canonical_name FROM entities WHERE id=edges.dst) END
+        WHERE adapter_id IN ('sample-fixture','sample-graph')",
+        params![register_id, bounds],
+    )?;
+    transaction.execute(
+        "UPDATE fact_claims SET source_document_id=?1,source_page=1,source_bbox=?2
+        WHERE id='sample-claim-revenue-analyst' AND adapter_id='sample-fixture'",
+        params![briefing_id, bounds],
+    )?;
+    transaction.execute(
+        "UPDATE facts SET source_bbox=?1 WHERE source_bbox='{}' AND adapter_id='sample-fixture'",
+        [bounds],
+    )?;
+    let estimate: String = transaction.query_row(
+        "SELECT text FROM chunks WHERE document_id=?1 AND ordinal=0",
+        [briefing_id],
+        |r| r.get(0),
+    )?;
+    let observations = [
+        (
+            Severity::High,
+            "sample-meridian-materials",
+            briefing_id,
+            "The briefing gives different preliminary and final revenue figures.",
+            estimate.as_str(),
+        ),
+        (
+            Severity::Medium,
+            "sample-horizon-logistics",
+            note_id,
+            "A filing note discloses a guarantee to Example Cedar Retail.",
+            note_text,
+        ),
+        (
+            Severity::Low,
+            "sample-meridian-materials",
+            register_id,
+            "Review the interest in Reef Trading against the relationship register.",
+            register
+                .lines()
+                .find(|line| line.contains("Reef Trading"))
+                .unwrap_or(&register),
+        ),
+    ];
+    for (index, (severity, company, source_document, headline, observation)) in
+        observations.into_iter().enumerate()
     {
         let id =
             uuid::Uuid::parse_str(&format!("00000000-0000-4000-8000-00000000010{}", index + 2))
@@ -261,12 +377,12 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
         let citation = Citation {
             document_id: source_document.into(),
             backend_record_id: format!("sample-finding-{severity_name}"),
-            page: (index + 2) as u32,
+            page: 1,
             bbox: BBox {
-                x1: 0.1,
-                y1: 0.1,
-                x2: 0.9,
-                y2: 0.2,
+                x1: 0.0,
+                y1: 0.0,
+                x2: 1.0,
+                y2: 1.0,
             },
             record_as_of: Utc::now(),
         };
@@ -277,9 +393,9 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
             severity,
             lifecycle: FindingLifecycle::New,
             verdict: Verdict::Confirmed,
-            headline: format!("Fictional {severity_name}-severity review item"),
+            headline: headline.into(),
             rule: "Bundled fictional detector fixture for guided review.".into(),
-            entities: vec!["sample-meridian-materials".into()],
+            entities: vec![company.into()],
             evidence: EvidenceTable {
                 columns: vec!["observation".into()],
                 first: EvidenceRow {
@@ -287,7 +403,7 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
                     cells: BTreeMap::from([(
                         "observation".into(),
                         EvidenceValue {
-                            value: format!("Fictional {severity_name} observation"),
+                            value: observation.into(),
                             provenance: ProvenanceClass::Sourced,
                             citation: citation.clone(),
                         },
@@ -304,10 +420,12 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
             weakest_link_confidence: 1.0,
         };
         transaction.execute(
-            "INSERT OR IGNORE INTO findings(
+            "INSERT INTO findings(
                id,run_id,fingerprint,detector,severity,lifecycle,payload,input_fingerprint
              ) VALUES(?1,'00000000-0000-4000-8000-000000000101',?2,'sample_integrity',?3,
-                      'new',?4,?5)",
+                      'new',?4,?5)
+            ON CONFLICT(run_id,fingerprint) DO UPDATE SET payload=excluded.payload
+            WHERE findings.detector='sample_integrity' AND findings.lifecycle='new'",
             params![
                 finding.id.to_string(),
                 finding.fingerprint,
@@ -318,12 +436,11 @@ pub fn seed(connection: &Connection) -> rusqlite::Result<()> {
             ],
         )?;
     }
+
     transaction.execute(
-        "INSERT INTO app_metadata(key,value) VALUES(?1,?2)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        params![FIXTURE_KEY, fixture.version.to_string()],
+        "INSERT INTO app_metadata(key,value) VALUES('sample.exhibits.v1','1')",
+        [],
     )?;
-    transaction.execute("UPDATE data_epoch SET value=value+1 WHERE id=1", [])?;
     transaction.commit()
 }
 
@@ -338,26 +455,20 @@ pub fn seed_files(connection: &Connection, app_data_dir: &Path) -> Result<(), St
     let mut workbook_rows = Vec::new();
     for company in &fixture.companies {
         for (period, facts) in &company.facts {
-            let dataset = fixture_dataset(company, period, facts);
-            let title = format!("{} — {period} fictional annual report", company.name);
-            let bytes = crate::skills::render::render_dataset(ArtifactKind::Pdf, &title, &dataset)?;
             let file_name = format!("{}-{period}-v{}.pdf", company.id, fixture.version);
             let path = filings_dir.join(&file_name);
-            if !path.exists() {
-                std::fs::write(&path, &bytes).map_err(|error| error.to_string())?;
-            }
-            let relative = format!("sample/filings/{file_name}");
-            connection
-                .execute(
-                    "UPDATE documents SET relative_path=?2,content_hash=?3
-                     WHERE id=?1",
-                    params![
-                        format!("sample-report-{}-{period}", company.id),
-                        relative,
-                        hex::encode(Sha256::digest(&bytes)),
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
+            let bytes = saved_bytes(&path, || {
+                let dataset = fixture_dataset(company, period, facts);
+                let title = format!("{} — {period} fictional annual report", company.name);
+                crate::skills::render::render_dataset(ArtifactKind::Pdf, &title, &dataset)
+            })?;
+            index_report(
+                connection,
+                &format!("sample-report-{}-{period}", company.id),
+                &format!("sample/filings/{file_name}"),
+                &format!("{} · {period} annual report.pdf", company.name),
+                &bytes,
+            )?;
             for (metric, value) in facts {
                 workbook_rows.push(vec![
                     CellValue::Text {
@@ -407,16 +518,15 @@ pub fn seed_files(connection: &Connection, app_data_dir: &Path) -> Result<(), St
         computed_at: Utc::now(),
         methodology: "Bundled fictional sample portfolio".into(),
     };
-    let workbook_bytes = crate::skills::render::render_dataset(
-        ArtifactKind::Xlsx,
-        concat!(crate::brand::product_name!(), " fictional sample portfolio"),
-        &workbook,
-    )?;
     let workbook_name = crate::brand::sample_workbook(fixture.version);
     let workbook_path = portfolio_dir.join(&workbook_name);
-    if !workbook_path.exists() {
-        std::fs::write(&workbook_path, &workbook_bytes).map_err(|error| error.to_string())?;
-    }
+    let workbook_bytes = saved_bytes(&workbook_path, || {
+        crate::skills::render::render_dataset(
+            ArtifactKind::Xlsx,
+            concat!(crate::brand::product_name!(), " fictional sample portfolio"),
+            &workbook,
+        )
+    })?;
     connection
         .execute(
             "INSERT INTO documents(
@@ -431,7 +541,98 @@ pub fn seed_files(connection: &Connection, app_data_dir: &Path) -> Result<(), St
             ],
         )
         .map_err(|error| error.to_string())?;
+    connection.execute("INSERT INTO library_files(document_id,title,origin,collection)
+            VALUES('sample-portfolio-workbook',?1,'Sample','upload'),
+            ('demo-meridian-briefing','Meridian Materials · Fictional briefing','Sample','transcript')
+            ON CONFLICT(document_id) DO UPDATE SET title=excluded.title,origin=excluded.origin,collection=excluded.collection",
+            [&workbook_name]).map_err(|e|e.to_string())?;
     Ok(())
+}
+
+// Render only missing fixtures. A render may include a new creation time,
+// so its hash is not a substitute for the bytes already in the workspace.
+fn saved_bytes(
+    path: &Path,
+    render: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() && meta.len() <= 100 * 1024 * 1024 => {
+            std::fs::read(path).map_err(|e| e.to_string())
+        }
+        Ok(_) => Err("Expected a regular sample file under 100 MB.".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let bytes = render()?;
+            std::fs::File::create_new(path)
+                .and_then(|mut f| f.write_all(&bytes))
+                .map_err(|e| e.to_string())?;
+            Ok(bytes)
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn index_report(
+    db: &Connection,
+    id: &str,
+    relative: &str,
+    title: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let digest = hex::encode(Sha256::digest(bytes));
+    let key = format!("sample.pdf.index.{id}");
+    let unchanged = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM app_metadata WHERE key=?1 AND value=?2)",
+            params![key, digest],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if unchanged {
+        return Ok(());
+    }
+    let pdf = lopdf::Document::load_mem(bytes).map_err(|e| e.to_string())?;
+    let pages = pdf.get_pages();
+    let mut extracted = Vec::new();
+    for &number in pages.keys() {
+        if let Ok(text) = pdf.extract_text(&[number])
+            && !text.trim().is_empty()
+        {
+            extracted.push((number, text));
+        }
+    }
+    let persist = || -> rusqlite::Result<()> {
+        let tx = db.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE documents SET relative_path=?2,content_hash=?3,page_count=?4 WHERE id=?1",
+            params![id, relative, digest, pages.len()],
+        )?;
+        tx.execute(
+            "INSERT INTO library_files(document_id,title,origin,collection)
+            VALUES(?1,?2,'Sample','filing') ON CONFLICT(document_id) DO UPDATE
+            SET title=excluded.title,origin=excluded.origin,collection=excluded.collection",
+            params![id, title],
+        )?;
+        tx.execute(
+            "DELETE FROM chunks WHERE document_id=?1 AND section='Sample report page'",
+            [id],
+        )?;
+        let first: i64 = tx.query_row(
+            "SELECT coalesce(max(ordinal),-1)+1 FROM chunks WHERE document_id=?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        for (number, text) in &extracted {
+            tx.execute("INSERT INTO chunks(document_id,ordinal,text,page,bbox,section,token_count,content_hash)
+                VALUES(?1,?2,?3,?4,'{\"x1\":0,\"y1\":0,\"x2\":1,\"y2\":1}','Sample report page',?5,?6)",
+                params![id,first+i64::from(*number)-1,text,number,text.split_whitespace().count(),hex::encode(Sha256::digest(text.as_bytes()))])?;
+        }
+        tx.execute("DELETE FROM file_insights WHERE document_id=?1", [id])?;
+        crate::insights::capture(&tx, id)?;
+        tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,digest])?;
+        tx.commit()
+    };
+    persist().map_err(|e| e.to_string())
 }
 
 fn fixture_dataset(
@@ -486,7 +687,10 @@ mod tests {
     fn bundled_fixture_has_required_sample_shape() {
         let database = Database::open_in_memory().unwrap();
         database
-            .with_connection(|connection| seed(connection))
+            .with_connection(|connection| {
+                seed(connection)?;
+                seed(connection)
+            })
             .unwrap();
         database
             .with_connection(|connection| {
@@ -515,7 +719,7 @@ mod tests {
                 assert!((12..=20).contains(&edges));
                 assert_eq!(findings, 3);
                 let note_chunks: i64 = connection.query_row(
-                    "SELECT count(*) FROM chunks WHERE document_id='sample-report-sample-horizon-logistics-FY2024'",
+                    "SELECT count(*) FROM chunks WHERE document_id='demo-horizon-note' AND page=1",
                     [],
                     |row| row.get(0),
                 )?;
@@ -525,6 +729,11 @@ mod tests {
                     |row| row.get(0),
                 )?;
                 assert_eq!(note_chunks, 1);
+                let dangling:usize=connection.query_row(
+                    "SELECT count(*) FROM edges e WHERE e.adapter_id IN ('sample-fixture','sample-graph')
+                     AND NOT EXISTS(SELECT 1 FROM chunks c WHERE c.document_id=e.source_document_id
+                     AND c.page=e.source_page AND instr(c.text,e.verbatim)>0)", [], |r|r.get(0))?;
+                assert_eq!(dangling,0);
                 assert_eq!(disagreements, 1);
                 Ok(())
             })

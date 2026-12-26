@@ -1,3 +1,5 @@
+import type { ThreadMessage } from '@contracts/index';
+import { WorkspaceFiles } from '@/modules/threads/files';
 import { ShieldCheck } from 'lucide-react';
 
 export interface CoverageRollup {
@@ -13,7 +15,7 @@ export interface CoverageRollup {
   staleCards: Array<{ id: string; label: string; asOf: string }>;
 }
 
-export function CoverageSegment({ coverage, resyncing, onResync }: { coverage: CoverageRollup; resyncing: boolean; onResync?: () => void }) {
+export function CoverageSegment({ messages = [], coverage, resyncing, onResync }: { messages?: ThreadMessage[]; coverage: CoverageRollup; resyncing: boolean; onResync?: () => void }) {
   return (
     <div className="workbench-coverage">
       <div className="workbench-coverage-stat"><ShieldCheck /><span><strong>{coverage.claimsAccepted}</strong> verified claims</span></div>
@@ -21,6 +23,7 @@ export function CoverageSegment({ coverage, resyncing, onResync }: { coverage: C
         <div><span>Evidence cards</span><strong>{coverage.cardsCited} / {coverage.cardsOffered}</strong></div>
         <div><span>Claims dropped</span><strong>{coverage.claimsRejected}</strong></div>
       </div>
+      <WorkspaceFiles messages={messages} />
       {coverage.entities.length > 0 && <ChipGroup label="Entities" items={coverage.entities} />}
       {coverage.periods.length > 0 && <ChipGroup label="Periods" items={coverage.periods} />}
       {coverage.reasons.size > 0 && (

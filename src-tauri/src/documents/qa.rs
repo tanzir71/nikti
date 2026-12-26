@@ -367,7 +367,7 @@ fn validate_document_sentence(
     }
 }
 
-fn numeric_tokens(text: &str) -> Vec<String> {
+pub(crate) fn numeric_tokens(text: &str) -> Vec<String> {
     regex::Regex::new(r"[-+]?\d[\d,]*(?:\.\d+)?%?")
         .expect("static numeric token regex")
         .find_iter(text)

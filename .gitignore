@@ -45,5 +45,6 @@ pnpm-debug.log*
 # native desktop
 *.pdb
 *.dSYM/
+/src-tauri/.local-onnx-*/
 /src-tauri/gen/
 /src-tauri/bindings/

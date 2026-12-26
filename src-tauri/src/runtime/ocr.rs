@@ -1,6 +1,12 @@
+pub(crate) mod settings;
+pub(crate) use settings::{FILES, engine_available, prefers_pack, recognize_pdf, validate_pack};
+#[cfg(feature = "pp-ocr")]
+mod paddle;
+#[cfg(any(feature = "pp-ocr", test))]
+mod regions;
 use std::path::Path;
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -51,6 +57,8 @@ pub enum OcrError {
     EmbeddingDimensions { actual: usize, expected: usize },
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error("This file changed or already has searchable text. Reopen it in the Library.")]
+    Changed,
     #[error("OCR was cancelled")]
     Cancelled,
     #[error("OCR worker failed: {0}")]
@@ -58,21 +66,25 @@ pub enum OcrError {
 }
 
 /// Runs OCR only for cached PDFs that currently have no usable extracted text.
-/// The operating-system recognizer and PDF renderer are local-only and do not
-/// require a model endpoint or network access.
+/// Rendering and recognition stay local. Pin the selected engine for the batch.
 pub async fn backfill(
     database: &Database,
     app_data_dir: &Path,
     thread_id: Uuid,
     cancellation: &CancellationToken,
 ) -> Result<OcrBackfillSummary, OcrError> {
+    let workspace = database.active_workspace();
     let document_ids = target_documents(database, thread_id)?;
+    let use_pack = prefers_pack(database)?;
     let mut summary = OcrBackfillSummary {
         documents_considered: document_ids.len(),
         ..OcrBackfillSummary::default()
     };
 
     for document_id in document_ids {
+        if database.active_workspace() != workspace {
+            return Err(OcrError::Changed);
+        }
         if cancellation.is_cancelled() {
             return Err(OcrError::Cancelled);
         }
@@ -83,25 +95,33 @@ pub async fn backfill(
                 continue;
             }
         };
+        let hash = format!("sha256:{}", hex::encode(Sha256::digest(&bytes)));
         let worker_cancellation = cancellation.clone();
-        let spans =
-            match tokio::task::spawn_blocking(move || recognize_pdf(&bytes, &worker_cancellation))
-                .await
-                .map_err(|error| OcrError::Worker(error.to_string()))?
-            {
-                Ok(spans) => spans,
-                Err(error) => {
-                    summary.failures.push(format!("{document_id}: {error}"));
-                    continue;
-                }
-            };
+        let spans = match tokio::task::spawn_blocking(move || {
+            recognize_pdf(use_pack, &bytes, &worker_cancellation)
+        })
+        .await
+        .map_err(|error| OcrError::Worker(error.to_string()))?
+        {
+            Ok(spans) => spans,
+            Err(error) => {
+                summary.failures.push(format!("{document_id}: {error}"));
+                continue;
+            }
+        };
         if spans.is_empty() {
             summary
                 .failures
                 .push(format!("{document_id}: OCR returned no text spans"));
             continue;
         }
-        persist_spans(database, &document_id, &spans)?;
+        if database.active_workspace() != workspace {
+            return Err(OcrError::Changed);
+        }
+        if let Err(error) = persist_spans(database, &document_id, &hash, &spans) {
+            summary.failures.push(format!("{document_id}: {error}"));
+            continue;
+        }
         summary.documents_indexed += 1;
         summary.spans_recorded += spans.len();
         summary.spans_groundable += spans
@@ -118,7 +138,8 @@ fn target_documents(database: &Database, thread_id: Uuid) -> Result<Vec<String>,
             "SELECT document.id
              FROM documents document
              LEFT JOIN chunks chunk ON chunk.document_id = document.id
-             WHERE document.relative_path IS NOT NULL
+             WHERE lower(document.relative_path) LIKE '%.pdf' AND document.stale=0
+               AND NOT EXISTS (SELECT 1 FROM library_files f WHERE f.document_id=document.id AND f.hidden<>0)
                AND (document.source = 'local' OR EXISTS (
                  SELECT 1 FROM thread_documents scoped
                  WHERE scoped.thread_id = ?1 AND scoped.document_id = document.id
@@ -134,11 +155,41 @@ fn target_documents(database: &Database, thread_id: Uuid) -> Result<Vec<String>,
     })
 }
 
-fn persist_spans(
+/// Only retry the exact stored PDF. Never replace text extracted from a PDF
+/// or a span that could already have been cited by a saved answer.
+fn writable_hash(
+    connection: &rusqlite::Connection,
+    id: &str,
+    local_only: bool,
+) -> rusqlite::Result<Option<String>> {
+    connection.query_row(
+        "SELECT d.content_hash FROM documents d LEFT JOIN library_files f ON f.document_id=d.id
+         WHERE d.id=?1 AND d.stale=0 AND coalesce(f.hidden,0)=0
+           AND (?2=0 OR (d.source='local' AND d.id GLOB 'local-pdf:*'
+                         AND d.page_count>0 AND lower(d.relative_path) LIKE '%.pdf'))
+           AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.document_id=d.id AND length(trim(c.text))>0
+               AND (coalesce(c.extraction_method,'')<>'ocr' OR c.ocr_confidence>=?3))",
+         params![id,local_only,MIN_GROUNDING_CONFIDENCE],|r|r.get(0)).optional()
+}
+
+pub(crate) fn retry_hash(
+    connection: &rusqlite::Connection,
+    id: &str,
+) -> rusqlite::Result<Option<String>> {
+    writable_hash(connection, id, true)
+}
+
+pub(crate) fn persist_spans(
     database: &Database,
     document_id: &str,
+    expected_hash: &str,
     spans: &[OcrSpan],
 ) -> Result<(), OcrError> {
+    if spans.is_empty() {
+        return Err(OcrError::Platform(
+            "No text was found on the scanned pages.".into(),
+        ));
+    }
     let embedder = DeterministicLocalEmbedder;
     let mut prepared = Vec::with_capacity(spans.len());
     for span in spans {
@@ -159,8 +210,14 @@ fn persist_spans(
         ));
     }
 
-    database.with_connection(|connection| {
+    let saved = database.with_connection(|connection| {
         let transaction = connection.transaction()?;
+        let Some(actual) = writable_hash(&transaction, document_id, false)? else {
+            return Ok(false);
+        };
+        if actual.trim_start_matches("sha256:") != expected_hash.trim_start_matches("sha256:") {
+            return Ok(false);
+        }
         let old_chunk_ids = {
             let mut statement =
                 transaction.prepare("SELECT id FROM chunks WHERE document_id = ?1")?;
@@ -198,7 +255,7 @@ fn persist_spans(
             )?;
         }
         transaction.execute(
-            "UPDATE documents SET indexed_at = unixepoch(), stale = 0 WHERE id = ?1",
+            "UPDATE documents SET indexed_at = unixepoch() WHERE id = ?1",
             [document_id],
         )?;
         transaction.execute(
@@ -206,9 +263,17 @@ fn persist_spans(
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             [embedder.model_id()],
         )?;
+        transaction.execute(
+            "DELETE FROM file_insights WHERE document_id=?1",
+            [document_id],
+        )?;
+        crate::insights::capture(&transaction, document_id)?;
         transaction.commit()?;
-        Ok(())
+        Ok(true)
     })?;
+    if !saved {
+        return Err(OcrError::Changed);
+    }
     Ok(())
 }
 
@@ -233,35 +298,18 @@ fn estimated_confidence(text: &str) -> f64 {
 }
 
 #[cfg(windows)]
-fn recognize_pdf(bytes: &[u8], cancellation: &CancellationToken) -> Result<Vec<OcrSpan>, OcrError> {
+mod native;
+#[cfg(windows)]
+pub(crate) use native::preview_text;
+
+#[cfg(windows)]
+fn native_pdf(bytes: &[u8], cancellation: &CancellationToken) -> Result<Vec<OcrSpan>, OcrError> {
     use hayro::{
         RenderCache, RenderSettings, hayro_interpret::InterpreterSettings, hayro_syntax::Pdf,
         render, vello_cpu::color::palette::css::WHITE,
     };
-    use windows::{
-        Graphics::Imaging::BitmapDecoder,
-        Media::Ocr::OcrEngine,
-        Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
-        Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
-    };
-
-    struct WinRtApartment;
-    impl WinRtApartment {
-        fn initialize() -> Result<Self, OcrError> {
-            // SAFETY: The OCR worker owns this thread for the duration of the
-            // call. The matching `RoUninitialize` runs after all WinRT values
-            // have been dropped.
-            unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(platform_error)?;
-            Ok(Self)
-        }
-    }
-    impl Drop for WinRtApartment {
-        fn drop(&mut self) {
-            // SAFETY: Balanced with the successful `RoInitialize` above and
-            // called on the same blocking-worker thread.
-            unsafe { RoUninitialize() };
-        }
-    }
+    use windows::Media::Ocr::OcrEngine;
+    use native::WinRtApartment;
 
     let _apartment = WinRtApartment::initialize()?;
     let document = Pdf::new(bytes.to_vec()).map_err(|error| OcrError::Pdf(format!("{error:?}")))?;
@@ -284,32 +332,7 @@ fn recognize_pdf(bytes: &[u8], cancellation: &CancellationToken) -> Result<Vec<O
         let png = pixmap
             .into_png()
             .map_err(|error| OcrError::Platform(error.to_string()))?;
-        let rendered = InMemoryRandomAccessStream::new().map_err(platform_error)?;
-        let writer = DataWriter::CreateDataWriter(&rendered).map_err(platform_error)?;
-        writer.WriteBytes(&png).map_err(platform_error)?;
-        writer
-            .StoreAsync()
-            .map_err(platform_error)?
-            .get()
-            .map_err(platform_error)?;
-        writer.DetachStream().map_err(platform_error)?;
-        rendered.Seek(0).map_err(platform_error)?;
-        let decoder = BitmapDecoder::CreateAsync(&rendered)
-            .map_err(platform_error)?
-            .get()
-            .map_err(platform_error)?;
-        let bitmap = decoder
-            .GetSoftwareBitmapAsync()
-            .map_err(platform_error)?
-            .get()
-            .map_err(platform_error)?;
-        let pixel_width = bitmap.PixelWidth().map_err(platform_error)?.max(1) as f64;
-        let pixel_height = bitmap.PixelHeight().map_err(platform_error)?.max(1) as f64;
-        let result = engine
-            .RecognizeAsync(&bitmap)
-            .map_err(platform_error)?
-            .get()
-            .map_err(platform_error)?;
+        let (result, pixel_width, pixel_height) = native::recognize(&engine, &png)?;
         let lines = result.Lines().map_err(platform_error)?;
         for line_index in 0..lines.Size().map_err(platform_error)? {
             let line = lines.GetAt(line_index).map_err(platform_error)?;
@@ -368,10 +391,7 @@ fn platform_error(error: windows::core::Error) -> OcrError {
 }
 
 #[cfg(not(windows))]
-fn recognize_pdf(
-    _bytes: &[u8],
-    _cancellation: &CancellationToken,
-) -> Result<Vec<OcrSpan>, OcrError> {
+fn native_pdf(_bytes: &[u8], _cancellation: &CancellationToken) -> Result<Vec<OcrSpan>, OcrError> {
     Err(OcrError::Platform(
         "the packaged offline OCR backend is currently available on Windows only".into(),
     ))
@@ -385,6 +405,66 @@ mod tests {
     fn confidence_rejects_corrupted_spans() {
         assert!(estimated_confidence("Revenue was SAR 1,250 million") >= MIN_GROUNDING_CONFIDENCE);
         assert!(estimated_confidence("�������") < MIN_GROUNDING_CONFIDENCE);
+    }
+
+    #[test]
+    fn retry_never_revives_a_hidden_pdf_or_replaces_citable_text() {
+        let db = Database::open_in_memory().unwrap();
+        let id = "local-pdf:scan";
+        db.with_connection(|c| {
+            c.execute(
+                "INSERT INTO documents(id,source,content_hash,page_count,relative_path)
+                VALUES(?1,'local','sha256:original',1,'blobs/scan.pdf')",
+                [id],
+            )?;
+            c.execute(
+                "INSERT INTO library_files(document_id,title,origin,collection,hidden)
+                VALUES(?1,'scan.pdf','Upload','upload',1)",
+                [id],
+            )?;
+            assert!(retry_hash(c, id)?.is_none());
+            c.execute(
+                "UPDATE library_files SET hidden=0 WHERE document_id=?1",
+                [id],
+            )?;
+            assert_eq!(retry_hash(c, id)?.as_deref(), Some("sha256:original"));
+            crate::insights::capture(c, id)?;
+            Ok(())
+        })
+        .unwrap();
+        let sample = |text: &str, confidence| OcrSpan {
+            page: 1,
+            text: text.to_owned(),
+            bbox: BBox {
+                x1: 1.,
+                y1: 1.,
+                x2: 20.,
+                y2: 10.,
+            },
+            confidence,
+        };
+        assert!(matches!(
+            persist_spans(&db, id, "changed", &[sample("wrong file", 0.99)]),
+            Err(OcrError::Changed)
+        ));
+        persist_spans(&db, id, "original", &[sample("total 89", 0.4)]).unwrap();
+        assert!(db.with_connection(|c| retry_hash(c, id)).unwrap().is_some());
+        persist_spans(&db, id, "original", &[sample("Revenue rose 12%.", 0.98)]).unwrap();
+        assert!(db.with_connection(|c| retry_hash(c, id)).unwrap().is_none());
+        assert!(matches!(
+            persist_spans(&db, id, "original", &[sample("total 55", 0.99)]),
+            Err(OcrError::Changed)
+        ));
+        let figure: String = db
+            .with_connection(|c| {
+                c.query_row(
+                    "SELECT figure FROM file_insights WHERE document_id=?1",
+                    [id],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(figure, "12%");
     }
 
     #[test]
@@ -402,6 +482,7 @@ mod tests {
         persist_spans(
             &database,
             "scan",
+            "hash",
             &[OcrSpan {
                 page: 2,
                 text: "Recognized filing text".into(),
@@ -446,6 +527,7 @@ mod tests {
         persist_spans(
             &database,
             "scan",
+            "hash",
             &[
                 OcrSpan {
                     page: 1,
@@ -511,7 +593,7 @@ mod tests {
         let bytes = PdfDocument::new("OCR fixture")
             .with_pages(vec![page])
             .save(&PdfSaveOptions::default(), &mut Vec::new());
-        let spans = recognize_pdf(&bytes, &CancellationToken::new()).unwrap();
+        let spans = native_pdf(&bytes, &CancellationToken::new()).unwrap();
         let text = spans
             .iter()
             .map(|span| span.text.as_str())

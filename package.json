@@ -13,6 +13,7 @@
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
+    "desktop:build:onnx": "node scripts/build-with-onnx.mjs",
     "starter:acquire": "cargo run --manifest-path src-tauri/Cargo.toml --example acquire_saudi_starter --",
     "starter:verify": "cargo test --manifest-path src-tauri/Cargo.toml checked_in_public_starter_works_on_a_clean_offline_device --lib -- --nocapture",
     "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml",

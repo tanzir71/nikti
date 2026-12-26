@@ -284,7 +284,7 @@ impl InferenceManager {
             status: Arc::new(RwLock::new(initial)),
             running: AtomicBool::new(false),
             llm: LlmClient::default(),
-            http: reqwest::Client::builder()
+            http: crate::egress::builder()
                 .connect_timeout(Duration::from_secs(3))
                 .timeout(Duration::from_secs(30))
                 .redirect(reqwest::redirect::Policy::none())
@@ -375,6 +375,30 @@ impl InferenceManager {
                 provider_label: None,
             },
         }
+    }
+
+    pub(crate) fn disable(&self,database:&Database)->Result<(),String>{
+        if self.managed{return Err("This model is managed by the environment.".into());}
+        database.with_connection(|db|db.execute("INSERT INTO app_metadata(key,value) VALUES('local_inference_config','null')
+            ON CONFLICT(key) DO UPDATE SET value='null'",[])).map_err(|e|e.to_string())?;
+        self.set_deployment(DeploymentConfiguration::Disabled);
+        self.set_status(InferenceStatus::disabled());
+        Ok(())
+    }
+
+    pub(crate) async fn try_configuration(
+        db: &Database, input: &LocalInferenceInput,
+    ) -> Result<InferenceStatus, String> {
+        let temporary = Self::from_deployment(local_deployment(input)?, false);
+        Ok(temporary.refresh(db).await)
+    }
+
+    pub(crate) fn use_configuration(
+        &self, db: &Database, input: LocalInferenceInput, status: &InferenceStatus,
+    ) -> Result<(), String> {
+        self.configure_local(db, input)?;
+        self.set_status(status.clone());
+        Ok(())
     }
 
     pub fn configure_local(
@@ -1019,7 +1043,7 @@ impl InferenceManager {
             request = request.header(AUTHORIZATION, format!("Bearer {key}"));
         }
         let response = tokio::select! {
-            value = request.send() => match value {
+            value = crate::egress::send(request,"model","Check model") => match value {
                 Ok(response) => response,
                 Err(error) => {
                     if let Some(attempt) = attempt.as_ref() {
@@ -1112,6 +1136,7 @@ fn load_local_deployment(database: &Database) -> Option<DeploymentConfiguration>
         })
         .ok()
         .flatten()?;
+    if encoded=="null"{return Some(DeploymentConfiguration::Disabled);}
     let input = match serde_json::from_str::<LocalInferenceInput>(&encoded) {
         Ok(input) => input,
         Err(error) => {
@@ -1124,6 +1149,16 @@ fn load_local_deployment(database: &Database) -> Option<DeploymentConfiguration>
 }
 
 fn local_deployment(input: &LocalInferenceInput) -> Result<DeploymentConfiguration, String> {
+    let url=url::Url::parse(&input.base_url).map_err(|err|err.to_string())?;
+    if derive_provider_tier(&url)==ProviderTier::Cloud && url.scheme()=="https" &&
+        url.host_str().is_some_and(crate::egress::approved_model) && url.username().is_empty()
+        && url.password().is_none() && url.query().is_none() && url.fragment().is_none() {
+        let policy=CloudPolicy{allowed_host:url.host_str().map(str::to_owned),confidential_cloud_enabled:false};
+        return Ok(DeploymentConfiguration::Ready(Deployment{provider:ProviderConfig{
+            label:validate_text(&input.provider_label,"provider label",80).map_err(str::to_owned)?.to_owned(),
+            model:validate_text(&input.model,"model",240).map_err(str::to_owned)?.to_owned(),
+            base_url:url,api_key:None,openrouter_pin:None},policy,tier:ProviderTier::Cloud}));
+    }
     let values = BTreeMap::from([
         (crate::setting_name!("LLM_BASE_URL"), input.base_url.clone()),
         (crate::setting_name!("LLM_MODEL"), input.model.clone()),

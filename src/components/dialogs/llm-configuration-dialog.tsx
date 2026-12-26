@@ -1,79 +1,245 @@
 import type { InferenceConfiguration, InferenceStatus } from '@contracts/index';
-import { Check, CircleDashed, Settings2, ShieldCheck, X } from 'lucide-react';
+import { Cpu, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-
 import { configureLocalInference, getInferenceConfiguration } from '@/lib/ipc';
+import {
+  discover,
+  readNetwork,
+  type LocalServer,
+  type Network,
+} from '@/modules/settings/data';
+import { Button, Dialog, SegmentedControl, Tag } from '@/ui';
 
 interface LlmConfigurationDialogProps {
   status: InferenceStatus;
+  sample?: boolean;
   onClose: () => void;
   onStatus: (status: InferenceStatus) => void;
 }
 
-export function LlmConfigurationDialog({ status, onClose, onStatus }: LlmConfigurationDialogProps) {
-  const [configuration, setConfiguration] = useState<InferenceConfiguration | null>(null);
-  const [providerLabel, setProviderLabel] = useState('LM Studio');
-  const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:1234/v1');
-  const [model, setModel] = useState('qwen/qwen3.5-9b');
-  const [busy, setBusy] = useState(false);
-  const [configurationError, setConfigurationError] = useState<string | null>(null);
+const presets = [
+  { value: 'LM Studio', label: 'LM Studio', base: 'http://127.0.0.1:1234/v1' },
+  { value: 'Ollama', label: 'Ollama', base: 'http://127.0.0.1:11434/v1' },
+  { value: 'Custom', label: 'Another address', base: '' },
+];
+const errorText = (value: unknown) =>
+  value instanceof Error ? value.message : String(value);
 
+export function LlmConfigurationDialog({
+  status,
+  sample = false,
+  onClose,
+  onStatus,
+}: LlmConfigurationDialogProps) {
+  const [configuration, setConfiguration] = useState<InferenceConfiguration>();
+  const [network, setNetwork] = useState<Network>();
+  const [provider, setProvider] = useState('LM Studio');
+  const [label, setLabel] = useState('LM Studio');
+  const [baseUrl, setUrl] = useState(presets[0].base);
+  const [model, setModel] = useState('');
+  const [servers, setServers] = useState<LocalServer[]>();
+  const [busy, setBusy] = useState<'save' | 'find'>();
+  const [error, setError] = useState('');
   useEffect(() => {
-    getInferenceConfiguration().then((next) => {
-      setConfiguration(next);
-      if (next.providerLabel) setProviderLabel(next.providerLabel);
-      if (next.baseUrl) setBaseUrl(next.baseUrl);
-      if (next.model) setModel(next.model);
-    }).catch((error: unknown) => setConfigurationError(errorText(error)));
+    let active = true;
+    void Promise.all([getInferenceConfiguration(), readNetwork()])
+      .then(([saved, data]) => {
+        if (!active) return;
+        setNetwork(data);
+        setConfiguration(saved);
+        if (saved.baseUrl) {
+          const base = saved.baseUrl.replace(/\/$/, '');
+          const preset = presets.find(item => item.base === base);
+          setProvider(preset?.value ?? 'Custom');
+          setLabel(saved.providerLabel || preset?.label || 'Custom');
+          setUrl(base);
+          setModel(saved.model ?? '');
+        }
+      })
+      .catch(e => {
+        if (active) setError(errorText(e));
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setConfigurationError(null);
+  const blocked = sample || !network?.started || network.offline;
+  const disabled = !!busy || blocked || !configuration || configuration.managed;
+  const server = servers?.find(item => item.provider === provider);
+  function select(name: string) {
+    const preset = presets.find(p => p.value === name);
+    if (!preset || busy) return;
+    setProvider(name);
+    setLabel(name);
+    setUrl(preset.base);
+    setModel(servers?.find(s => s.provider === name)?.models[0]?.id ?? '');
+    setError('');
+  }
+  async function find() {
+    if (disabled) return;
+    setBusy('find');
+    setError('');
     try {
-      const next = await configureLocalInference({ providerLabel, baseUrl, model });
-      onStatus(next);
-      onClose();
-    } catch (error) {
-      setConfigurationError(errorText(error));
+      const available = await discover();
+      setServers(available);
+      const current = available.find(s => s.provider === provider);
+      if (current?.models.length && !current.models.some(m => m.id === model))
+        setModel(current.models[0].id);
+    } catch (e) {
+      setError(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   }
-
-  const managed = configuration?.managed ?? false;
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (disabled) return;
+    setBusy('save');
+    setError('');
+    try {
+      const next = await configureLocalInference({
+        providerLabel: label.trim(),
+        baseUrl: baseUrl.trim(),
+        model: model.trim(),
+      });
+      if (next.state !== 'ready') {
+        setError(next.message);
+        return;
+      }
+      onStatus(next);
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(undefined);
+    }
+  }
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (!busy && event.target === event.currentTarget) onClose();
-    }}>
-      <section className="dialog llm-dialog" role="dialog" aria-modal="true" aria-labelledby="llm-dialog-title">
-        <button className="dialog-close" type="button" onClick={onClose} aria-label="Close model configuration" disabled={busy}><X /></button>
-        <span className="dialog-mark"><Settings2 /></span>
-        <h2 id="llm-dialog-title">Model configuration</h2>
-        <p>Connect an optional OpenAI-compatible model running on this computer or private network. Core analysis remains available without it.</p>
-        <div className={`llm-current-status ${status.state}`}><span>{status.state === 'ready' ? <Check /> : <CircleDashed />}</span><div><strong>{status.providerLabel ?? 'Optional local model'}</strong><small>{status.model ?? 'No model configured'}</small></div></div>
-        {managed ? (
-          <div className="llm-managed-note"><ShieldCheck /><p><strong>Managed by deployment.</strong> This configuration is read-only in the desktop app.</p></div>
+    <Dialog title="Model configuration" onClose={onClose} busy={!!busy}>
+      <form className="model-chooser" onSubmit={event => void save(event)}>
+        <div className="model-selected">
+          <Cpu />
+          <div>
+            <strong>{status.providerLabel || 'No model configured'}</strong>
+            <code>
+              {status.model ?? 'Local checks and reports are available.'}
+            </code>
+          </div>
+          <Tag>{blocked && network ? 'Offline' : status.state}</Tag>
+        </div>
+        {sample ? (
+          <p>Model connections are off in the sample workspace.</p>
+        ) : configuration?.managed ? (
+          <p>
+            <ShieldCheck /> Your environment manages this model. Its settings
+            are read-only.
+          </p>
+        ) : network && blocked ? (
+          <p>
+            To connect a model, turn off offline mode in Settings → Network.
+          </p>
         ) : (
-          <form onSubmit={(event) => void save(event)}>
-            <div className="llm-presets">
-              <button type="button" onClick={() => { setProviderLabel('LM Studio'); setBaseUrl('http://127.0.0.1:1234/v1'); }}>LM Studio</button>
-              <button type="button" onClick={() => { setProviderLabel('Ollama'); setBaseUrl('http://127.0.0.1:11434/v1'); }}>Ollama</button>
-            </div>
-            <label>Provider name<input value={providerLabel} maxLength={80} onChange={(event) => setProviderLabel(event.target.value)} required /></label>
-            <label>Base URL<input value={baseUrl} maxLength={500} onChange={(event) => setBaseUrl(event.target.value)} placeholder="http://127.0.0.1:1234/v1" required /></label>
-            <label>Exact model ID<input value={model} maxLength={200} onChange={(event) => setModel(event.target.value)} placeholder="qwen/qwen3.5-9b" required /></label>
-            <button className="dialog-primary" type="submit" disabled={busy || !providerLabel.trim() || !baseUrl.trim() || !model.trim()}>{busy ? 'Saving and checking…' : 'Save configuration'}</button>
-          </form>
+          configuration &&
+          network && (
+            <>
+              <SegmentedControl
+                label="Model provider"
+                options={presets}
+                value={provider}
+                onChange={select}
+              />
+              {provider === 'Custom' ? (
+                <>
+                  <label>
+                    Provider name
+                    <input
+                      value={label}
+                      required
+                      maxLength={80}
+                      disabled={!!busy}
+                      onChange={e => setLabel(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Base URL
+                    <input
+                      type="url"
+                      value={baseUrl}
+                      required
+                      maxLength={500}
+                      disabled={!!busy}
+                      placeholder="http://localhost:8000/v1"
+                      onChange={e => setUrl(e.target.value)}
+                    />
+                  </label>
+                  <small>
+                    Use a local or private network address. Public hosts require
+                    confirmation in Settings → Network.
+                  </small>
+                </>
+              ) : (
+                <>
+                  <div className="model-discover">
+                    <code>{baseUrl}</code>
+                    <Button disabled={disabled} onClick={() => void find()}>
+                      <RefreshCw />
+                      {busy === 'find' ? 'Looking…' : 'Find models'}
+                    </Button>
+                  </div>
+                  <small>
+                    {server
+                      ? server.models.length
+                        ? 'Choose an installed model or enter its exact ID.'
+                        : server.found
+                          ? 'The server has no installed models.'
+                          : 'Server unavailable. Start the local server and try again.'
+                      : 'Find models checks LM Studio and Ollama on this computer.'}
+                  </small>
+                </>
+              )}
+              <label>
+                Exact model ID
+                <input
+                  value={model}
+                  required
+                  maxLength={240}
+                  disabled={!!busy}
+                  list="installed-models"
+                  placeholder="Enter a model ID"
+                  onChange={e => setModel(e.target.value)}
+                />
+                <datalist id="installed-models">
+                  {server?.models.map(m => (
+                    <option value={m.id} key={m.id} />
+                  ))}
+                </datalist>
+              </label>
+              <small>
+                The connection check uses sample text. A successful check saves
+                this configuration.
+              </small>
+            </>
+          )
         )}
-        {configurationError && <p className="dialog-error" role="alert">{configurationError}</p>}
-        <small>Local endpoints only · cloud inference remains deployment-managed</small>
-      </section>
-    </div>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <Button disabled={!!busy} onClick={onClose}>
+            {blocked || configuration?.managed ? 'Close' : 'Cancel'}
+          </Button>
+          {!blocked && !configuration?.managed && (
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={
+                disabled || !label.trim() || !model.trim() || !baseUrl.trim()
+              }
+            >
+              {busy === 'save' ? 'Checking…' : 'Check and save'}
+            </Button>
+          )}
+        </footer>
+      </form>
+    </Dialog>
   );
-}
-
-function errorText(value: unknown) {
-  return value instanceof Error ? value.message : String(value);
 }

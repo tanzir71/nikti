@@ -49,7 +49,11 @@ impl LlmClient {
         let cached: Option<String> = database.with_connection(|c| c.query_row(
             "SELECT payload FROM derived_cache WHERE cache_key=?1 AND kind='inference' AND input_fingerprint=?1 AND app_schema_version=?2",
             params![key, version], |r| r.get(0)).optional())?;
-        if let Some(cached) = cached {
+        let private_turn = matches!(
+            request.call_site,
+            super::policy::CallSite::CallScreen | super::policy::CallSite::PilotPlanning
+        );
+        if let Some(cached) = cached.filter(|_| !private_turn) {
             let completion: StructuredCompletion<T> = serde_json::from_str(&cached)?;
             record_identity(database, run_id, request, &completion)?;
             database.with_connection(|c| {
@@ -98,6 +102,7 @@ impl LlmClient {
                     }
                     complete_egress(database, &attempt, &completion, &next)?;
                     record_identity(database, run_id, &next, &completion)?;
+                    if private_turn {return Ok(completion);}
                     let payload = serde_json::to_string(&completion)?;
                     database.with_connection(|c| c.execute(
                         "INSERT INTO derived_cache(cache_key,kind,input_fingerprint,payload,created_at,last_accessed_at,app_schema_version) VALUES(?1,'inference',?1,?2,?3,?3,?4) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,last_accessed_at=excluded.last_accessed_at,app_schema_version=excluded.app_schema_version",

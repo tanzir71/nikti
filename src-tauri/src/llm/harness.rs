@@ -30,7 +30,8 @@ pub fn budget(site: CallSite) -> Result<Budget, ClientError> {
             input: 900,
             output: 96,
         }),
-        CallSite::ClaimExtraction | CallSite::RelationshipExtraction => Ok(Budget {
+        CallSite::CallScreen | CallSite::PilotPlanning => Ok(Budget { input: 2_000, output: 64 }),
+        CallSite::FileInsight | CallSite::ClaimExtraction | CallSite::RelationshipExtraction => Ok(Budget {
             input: 2_000,
             output: 512,
         }),

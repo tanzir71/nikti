@@ -170,7 +170,7 @@ impl Default for LlmClient {
     fn default() -> Self {
         Self {
             queue: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
-            client: reqwest::Client::builder()
+            client: crate::egress::builder()
                 .connect_timeout(Duration::from_secs(5))
                 .timeout(Duration::from_secs(90))
                 .redirect(reqwest::redirect::Policy::none())
@@ -223,7 +223,7 @@ impl LlmClient {
             }
             builder = builder.header(AUTHORIZATION, format!("Bearer {api_key}"));
         }
-        let response = await_or_cancel(builder.send(), cancellation)
+        let response = await_or_cancel(crate::egress::send(builder,"model","Model call"), cancellation)
             .await?
             .map_err(|error| ClientError::Request(error.to_string()))?;
         if !response.status().is_success() {
@@ -341,7 +341,7 @@ impl LlmClient {
             }
             builder = builder.header(AUTHORIZATION, format!("Bearer {api_key}"));
         }
-        let response = await_or_cancel(builder.send(), cancellation)
+        let response = await_or_cancel(crate::egress::send(builder,"model","Model call"), cancellation)
             .await?
             .map_err(|error| ClientError::Request(error.to_string()))?;
         if !response.status().is_success() {
@@ -426,7 +426,7 @@ impl LlmClient {
             }
             builder = builder.header(AUTHORIZATION, format!("Bearer {api_key}"));
         }
-        let mut response = await_or_cancel(builder.send(), cancellation)
+        let mut response = await_or_cancel(crate::egress::send(builder,"model","Model call"), cancellation)
             .await?
             .map_err(|error| ClientError::Request(error.to_string()))?;
         if !response.status().is_success() {
@@ -618,6 +618,7 @@ fn bounded_reasoning(provider: &ProviderConfig) -> Option<&'static str> {
 
 fn call_site_sampling(call_site: CallSite) -> (f32, f32, u32) {
     match call_site {
+        CallSite::CallScreen | CallSite::PilotPlanning => (0.0, 1.0, 64),
         CallSite::Resolve => (0.0, 1.0, 96),
         CallSite::SkillSelection => (0.0, 1.0, 128),
         CallSite::Choose => (0.0, 1.0, 8),
@@ -629,6 +630,7 @@ fn call_site_sampling(call_site: CallSite) -> (f32, f32, u32) {
         CallSite::FindingNarration => (0.2, 0.9, 256),
         CallSite::ThreadConversation => (0.7, 0.8, 1_024),
         CallSite::ProviderPreflight
+        | CallSite::FileInsight
         | CallSite::ClaimExtraction
         | CallSite::RelationshipExtraction
         | CallSite::EntailmentJudgement
@@ -1375,6 +1377,9 @@ fn call_site_name(value: CallSite) -> &'static str {
         CallSite::SkillPlanning => "skill_planning",
         CallSite::SkillNarration => "skill_narration",
         CallSite::DocumentSlot => "document_slot",
+        CallSite::FileInsight => "file_insight",
+        CallSite::CallScreen => "call_screen",
+        CallSite::PilotPlanning => "pilot_planning",
         CallSite::ClaimExtraction => "claim_extraction",
         CallSite::RelationshipExtraction => "relationship_extraction",
         CallSite::EntailmentJudgement => "entailment_judgement",

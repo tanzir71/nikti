@@ -29,6 +29,9 @@ pub enum CallSite {
     SkillPlanning,
     SkillNarration,
     DocumentSlot,
+    FileInsight,
+    CallScreen,
+    PilotPlanning,
     ClaimExtraction,
     RelationshipExtraction,
     EntailmentJudgement,
@@ -67,12 +70,23 @@ pub fn authorize(
     call_site: CallSite,
     policy: &CloudPolicy,
 ) -> Result<PolicyDecision, PolicyError> {
+    // The usual local provider tier also includes a private LAN. A
+    // transcript or Pilot request may only reach this device.
+    if call_site == CallSite::PilotPlanning && !on_device(base_url) {
+        return Err(PolicyError::PilotOnDeviceOnly);
+    }
+    if call_site == CallSite::CallScreen && !on_device(base_url) {
+        return Err(PolicyError::CallScreenOnDeviceOnly);
+    }
     let tier = derive_provider_tier(base_url);
     if tier == ProviderTier::Local {
         return Ok(PolicyDecision { tier });
     }
     if !policy.allows(base_url) {
         return Err(PolicyError::CloudDisabled);
+    }
+    if call_site == CallSite::FileInsight {
+        return Err(PolicyError::LocalInsightOnly);
     }
     if call_site == CallSite::PortfolioMembership {
         return Err(PolicyError::PortfolioDataCannotLeaveDevice);
@@ -81,6 +95,19 @@ pub fn authorize(
         return Err(PolicyError::ConfidentialCloudRefused);
     }
     Ok(PolicyDecision { tier })
+}
+
+pub(crate) fn on_device(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            host == "localhost"
+                || host
+                    .trim_matches(['[', ']'])
+                    .parse::<IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        })
 }
 
 pub fn derive_provider_tier(base_url: &Url) -> ProviderTier {
@@ -186,6 +213,12 @@ pub enum PolicyError {
     ConfidentialCloudRefused,
     #[error("portfolio membership can never reach a cloud provider")]
     PortfolioDataCannotLeaveDevice,
+    #[error("file insight excerpts require a local model")]
+    LocalInsightOnly,
+    #[error("call screening requires a model on this device")]
+    CallScreenOnDeviceOnly,
+    #[error("Pilot planning requires a model on this device")]
+    PilotOnDeviceOnly,
     #[error("pseudonymization left protected value in outbound payload: {0}")]
     PseudonymizationLeak(String),
 }
@@ -193,6 +226,55 @@ pub enum PolicyError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_cannot_use_a_lan_or_allowed_cloud_model() {
+        let policy = CloudPolicy {
+            allowed_host: Some("models.example".into()),
+            confidential_cloud_enabled: true,
+        };
+        let check = |address: &str| authorize(
+            &Url::parse(address).unwrap(),
+            DataClass::Confidential,
+            CallSite::PilotPlanning,
+            &policy,
+        );
+        assert!(check("http://127.0.0.1:11434/v1").is_ok());
+        for addr in ["http://192.168.1.8/v1", "https://models.example/v1"] {
+            assert_eq!(check(addr).unwrap_err(), PolicyError::PilotOnDeviceOnly);
+        }
+    }
+
+    #[test]
+    fn calls_stay_on_the_device_even_if_other_model_access_is_enabled() {
+        let policy = CloudPolicy {
+            allowed_host: Some("models.example".into()),
+            confidential_cloud_enabled: true,
+        };
+        let allowed = |address: &str| {
+            authorize(
+                &Url::parse(address).unwrap(),
+                DataClass::Confidential,
+                CallSite::CallScreen,
+                &policy,
+            )
+        };
+        for url in [
+            "http://127.0.0.1:1234",
+            "http://[::1]:11434/v1",
+            "http://localhost:1234",
+        ] {
+            assert!(allowed(url).is_ok());
+        }
+        for url in [
+            "https://models.example",
+            "http://192.168.1.10",
+            "http://localhost.example",
+            "http://[fd00::1]",
+        ] {
+            assert_eq!(allowed(url), Err(PolicyError::CallScreenOnDeviceOnly));
+        }
+    }
 
     #[test]
     fn cloud_permission_is_for_one_exact_https_host_only() {
@@ -223,6 +305,10 @@ mod tests {
         assert_eq!(
             request("https://models.example", CallSite::PortfolioMembership),
             Err(PolicyError::PortfolioDataCannotLeaveDevice)
+        );
+        assert_eq!(
+            request("https://models.example", CallSite::FileInsight),
+            Err(PolicyError::LocalInsightOnly)
         );
         assert_eq!(
             derive_provider_tier(&Url::parse("http://[::1]/v1").unwrap()),

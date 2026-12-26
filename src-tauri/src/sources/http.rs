@@ -70,7 +70,7 @@ impl HttpClient {
         self.database.with_connection(|connection| connection.execute("INSERT INTO response_cache(source_id,cache_key,payload,content_hash,etag,content_type,fetched_at) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(source_id,cache_key) DO UPDATE SET payload=excluded.payload,content_hash=excluded.content_hash,etag=excluded.etag,content_type=excluded.content_type,fetched_at=excluded.fetched_at",params![source,plan.cache_key,raw.bytes,raw.content_hash,raw.etag,raw.content_type,raw.fetched_at.timestamp()]).map(|_| ())).map_err(|e|ConnectorError::Storage(e.to_string()))
     }
     pub fn new(database: Arc<Database>) -> Result<Self, ConnectorError> {
-        let client = reqwest::Client::builder()
+        let client = crate::egress::builder()
             .timeout(Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
             .https_only(true)
@@ -129,7 +129,7 @@ impl HttpClient {
     ) -> Result<(), ConnectorError> {
         self.database.with_connection(|connection| {
             let outcome = if outcome.starts_with("offline") { "offline" } else if status == Some(429) { "rate_limited" } else if error.is_some() { "error" } else { "ok" };
-            connection.execute("INSERT INTO fetch_log(id,source_id,url_host,status,bytes,cache_hit,outcome,error_code,requested_at,url) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![uuid::Uuid::new_v4().to_string(),source,plan.url.host_str().unwrap_or(""),status,bytes as i64,hit,outcome,error,Utc::now().timestamp(),plan.url.as_str()]).map(|_| ())
+            connection.execute("INSERT INTO fetch_log(id,source_id,url_host,status,bytes,cache_hit,outcome,error_code,requested_at,url) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![uuid::Uuid::new_v4().to_string(),source,plan.url.host_str().unwrap_or(""),status,bytes as i64,hit,outcome,error,Utc::now().timestamp(),plan.url.origin().ascii_serialization()]).map(|_| ())
         }).map_err(|e| ConnectorError::Storage(e.to_string()))
     }
 
@@ -164,13 +164,17 @@ impl HttpClient {
         cancel: &CancellationToken,
         redirects: usize,
     ) -> Result<RawPayload, ConnectorError> {
-        let interval = if source.starts_with("gov:") { interval.max(Duration::from_secs(1)) } else { interval };
+        // The manual statistics catalogue uses its own allowlist entry and
+        // shares the government listing safeguards, including redirect checks.
+        let government = source.starts_with("gov:") || source == "sama_stat";
+        let interval = if government { interval.max(Duration::from_secs(1)) } else { interval };
         let host = plan
             .url
             .host_str()
             .ok_or_else(|| ConnectorError::Query("missing URL host".into()))?;
         if !super::registry::host_allowed(source, host)
             && !crate::coverage::government::host_allowed(&self.database, source, host) {
+            crate::egress::refused(&plan.url,source,"Not on the list");
             return Err(ConnectorError::Query(format!(
                 "host {host} is not allowlisted for connector {source}"
             )));
@@ -228,16 +232,18 @@ impl HttpClient {
             }
         }
         if offline {
+            crate::egress::refused(&plan.url,source,"Offline mode");
             self.log(source, plan, None, 0, false, "offline", Some("offline"))?;
             return Err(ConnectorError::Unavailable(
                 "Network offline; no cached snapshot".into(),
             ));
         }
-        let request_client = if source.starts_with("gov:") {
+        let request_client = if government {
             if self.offline() {
                 self.log(source, plan, None, 0, false, "offline", Some("offline"))?;
                 return Err(ConnectorError::Unavailable("Offline mode prevents new requests".into()));
             }
+            crate::egress::before_lookup(&plan.url,source).map_err(ConnectorError::Query)?;
             let addresses = crate::coverage::government::verify_public_dns(host).await.map_err(ConnectorError::Query)?;
             if plan.url.path() != "/robots.txt" {
                 Box::pin(crate::coverage::government::check_robots(&self.database, self, source, &plan.url, cancel)).await
@@ -245,7 +251,7 @@ impl HttpClient {
             }
             // Pin the validated addresses for this request: a second DNS lookup
             // must not turn an evidenced public host into a private-network fetch.
-            reqwest::Client::builder().timeout(Duration::from_secs(30))
+            crate::egress::builder().timeout(Duration::from_secs(30))
                 .redirect(reqwest::redirect::Policy::none()).https_only(true)
                 .no_proxy().resolve_to_addrs(host, &addresses)
                 .user_agent(crate::brand::USER_AGENT)
@@ -276,7 +282,7 @@ impl HttpClient {
             if let Some(etag) = cached.as_ref().and_then(|r| r.etag.as_ref()) {
                 request = request.header(reqwest::header::IF_NONE_MATCH, etag);
             }
-            let response = tokio::select! { _ = cancel.cancelled() => return Err(ConnectorError::Cancelled), r = request.send() => r };
+            let response = tokio::select! { _ = cancel.cancelled() => return Err(ConnectorError::Cancelled), r = crate::egress::send(request,"public_data",source) => r };
             *next = Instant::now() + interval;
             match response {
                 Ok(response) => {
@@ -288,7 +294,7 @@ impl HttpClient {
                         if let Some(destination) = destination.filter(|url| {
                             redirects < 5 && url.scheme() == "https" && url.username().is_empty()
                             && url.password().is_none() && url.port().is_none_or(|port| port == 443)
-                            && !(source.starts_with("gov:") && plan.url.path()=="/robots.txt" && url.path()!="/robots.txt")
+                            && !(government && plan.url.path()=="/robots.txt" && url.path()!="/robots.txt")
                             && url.host_str().is_some_and(|host| super::registry::host_allowed(source, host)
                                 || crate::coverage::government::host_allowed(&self.database, source, host))
                         }) {

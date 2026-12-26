@@ -5,7 +5,7 @@ fn client() -> HttpClient {
     let database = Arc::new(Database::open_reference_in_memory().unwrap());
     crate::opendata::set_offline(&database, false).unwrap();
     HttpClient {
-        client: reqwest::Client::builder()
+        client: crate::egress::builder()
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap(),

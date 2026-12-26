@@ -4,6 +4,8 @@ This private development inventory covers both Rust manifests and the installed 
 
 ## Fonts and data
 
+The interface bundles IBM Plex Sans, Serif, Mono and Sans Arabic from Fontsource 6.0.0. Each family’s [SIL Open Font License 1.1 notice](src/assets/fonts/) accompanies its WOFF2 files.
+
 - [IBM Plex Sans Arabic](src-tauri/assets/fonts/OFL.txt) © 2017 IBM Corp., SIL Open Font License 1.1, reserved name Plex.
 - [Liberation Sans](src-tauri/assets/fonts/LICENSE_LIBERATION) includes digitized data © 2010 Google Corporation and © 2012 Red Hat, Inc., SIL Open Font License 1.1. See the linked text for reserved names.
 - The public reference snapshots in the fixtures, the Tadawul universe and the Saudi starter archive retain their source terms. Review the bundled GASTAT reuse policy and each source's permissions before distributing data.

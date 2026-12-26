@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { ArrowLeft, Database, ExternalLink, Import, RefreshCw, Search } from 'lucide-react';
 import type { CatalogueBrowseOptions, CatalogueCategorySummary, CatalogueDataset, CataloguePage, CatalogueSourceSummary, DatasetAnswer, DatasetFetchOutcome, HostReachability, SourceAsset, SourceContentType, SourceItemsPage, SourceRegisterEntry } from '@contracts/index';
 import { exportDatasetAppendix, fetchDataset, getCataloguePage, getCatalogueSources, getDatasetAnswer, getHostReachability, getSourceRegister, importCatalogueFile, importDatasetFile, refreshPacks, syncCatalogues } from '@/lib/ipc';

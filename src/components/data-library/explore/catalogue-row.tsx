@@ -1,6 +1,6 @@
 
 import type { CatalogueDataset, HostState } from '@contracts/index';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { Download, ExternalLink, FolderOpen, Import, LockKeyhole } from 'lucide-react';
 import { browserDownloadRequired, downloadable, officialUrl } from './source-utils';
 

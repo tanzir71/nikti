@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { ArrowLeft, Download, ExternalLink, Import, MessageSquare, RefreshCw } from 'lucide-react';
 import type { CatalogueDataset, DatasetAnswer, DatasetRowsPage } from '@contracts/index';
 import { getDatasetRows } from '@/lib/ipc';

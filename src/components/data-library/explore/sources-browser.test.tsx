@@ -16,7 +16,7 @@ vi.mock('@/lib/ipc', () => ({
   controlGovernmentDiscovery: vi.fn(), getPublicationsPage: vi.fn(), getSourceItemsPage: vi.fn(), getPublicationPreview: vi.fn(), getPublicationDocument: vi.fn(), importPublicationFile: vi.fn(), fetchPublication: vi.fn(), exportPublication: vi.fn(),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(async () => 'fixture.xlsx'), save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
+vi.mock('@/lib/external', () => ({ openUrl: vi.fn() }));
 vi.mock('@/lib/pdf', () => ({ extractPdfText: vi.fn() }));
 
 const dataset: CatalogueDataset = { datasetId: 'datasaudi:gastat_inflation', sourceId: 'datasaudi', nativeId: 'gastat_inflation', publisherId: 'gastat', publisherNameEn: 'GASTAT', publisherNameAr: null, titleEn: 'Consumer Price Index', titleAr: null, descriptionEn: 'Download contains up to 1000 rows, a subset of the official dataset.', descriptionAr: null, categories: ['Prices'], tags: [], frequency: 'monthly', timeCoverage: '2020-01–2026-07', updatedAt: null, resources: [{ id: 'data', name: 'Data', format: 'json', url: 'https://api.datasaudi.sa/data', size: null, tabular: true }, { id: 'page', name: 'Publisher', format: 'page', url: 'https://datasaudi.sa/en', size: null, tabular: false }], licence: null, licenceClass: 'unknown', access: 'api', level: 'l3', firstSeenAt: '2026-10-05', lastSeenAt: '2026-10-05', removedAt: null };

@@ -256,6 +256,47 @@ fn detect(database: &Database, period: Option<&str>) -> Result<DetectionOutput, 
     detect_inputs(database, &graph, &facts, period)
 }
 
+/// A rehearsal consumes saved inputs, never promotes findings, sends
+/// notifications or starts a new surveillance run.
+pub(crate) fn preview(
+    database: &Database,
+    snapshot: &run_integrity::ReconcileOutput,
+) -> Result<(Vec<Finding>, Vec<BlindSpot>), SurveillanceError> {
+    let mut detection = detect_inputs(
+        database,
+        &snapshot.graph,
+        &snapshot.facts,
+        snapshot.period.as_deref(),
+    )?;
+    detection.findings.retain(|finding| {
+        finding
+            .entities
+            .iter()
+            .any(|id| snapshot.checks.entities.contains(id))
+    });
+    Ok((detection.findings, detection.blind_spots))
+}
+
+pub(crate) fn rehearsal_inputs(
+    database: &Database,
+    scope: &crate::checks::suite::Scope,
+) -> Result<run_integrity::ReconcileOutput, String> {
+    let checks = crate::checks::snapshot::load(database, scope, chrono::Utc::now())?;
+    let graph = load_graph(database).map_err(|e| e.to_string())?;
+    let facts = load_financial_facts(database)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|f| checks.entities.contains(&f.entity_id))
+        .collect();
+    Ok(run_integrity::ReconcileOutput {
+        checks,
+        graph,
+        facts,
+        period: None,
+        export_block_reason: None,
+    })
+}
+
 fn detect_inputs(
     database: &Database,
     graph: &PortfolioGraph,

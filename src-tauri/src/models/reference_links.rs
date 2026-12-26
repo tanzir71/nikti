@@ -241,14 +241,44 @@ fn refresh_with(
         }
         // Retire old mappings and removed public observations, preserving versions.
         tx.execute("UPDATE fact_claims SET active=0 WHERE json_extract(extra_json,'$.reference_claim_id') IS NOT NULL", [])?;
+        // One locally indexed snapshot per public document. Re-reading a cached
+        // response must not advance its arrival time on the Desk.
+        let mut snapshots = std::collections::BTreeMap::<&String, (&FactClaim, bool)>::new();
         for claim in &imported {
             if claim.model_id == "fx.reference_rate" {
                 tx.execute("INSERT INTO entities(id,kind,canonical_name,in_portfolio,origin) VALUES(?1,'company',?1,0,'ecb_fx') ON CONFLICT(id) DO NOTHING",[&claim.entity_id])?;
             }
             // A reference snapshot is a locally imported document; its actual
             // public source/authority/URL stay on the immutable cited claim.
-            tx.execute("INSERT INTO documents(id,source,backend_record_id,content_hash,fetched_at) VALUES(?1,'local',?2,?3,?4) ON CONFLICT(id) DO UPDATE SET content_hash=excluded.content_hash,fetched_at=excluded.fetched_at",params![claim.citation.document_id,claim.citation.backend_record_id,claim.extra.get("reference_content_hash"),claim.fetched_at.timestamp()])?;
+            let doc = &claim.citation.document_id;
+            if let Some((first, single)) = snapshots.get_mut(doc) {
+                *single &= first.entity_id == claim.entity_id;
+            } else {
+                snapshots.insert(doc, (claim, true));
+                tx.execute("INSERT INTO documents(id,source,backend_record_id,content_hash,fetched_at,indexed_at)
+                    VALUES(?1,'local',?2,?3,?4,unixepoch()) ON CONFLICT(id) DO UPDATE SET
+                    indexed_at=CASE WHEN documents.content_hash<>excluded.content_hash THEN unixepoch()
+                                    ELSE coalesce(documents.indexed_at,documents.fetched_at) END,
+                    content_hash=excluded.content_hash,fetched_at=excluded.fetched_at",
+                    params![doc,claim.citation.backend_record_id,claim.extra.get("reference_content_hash"),claim.fetched_at.timestamp()])?;
+            }
             store::persist_claim(&tx,claim)?;
+        }
+        for (doc,(claim,single)) in snapshots {
+            let company = (single && claim.source_id!="ecb_fx").then_some(&claim.entity_id);
+            tx.execute("UPDATE documents SET company_id=?1 WHERE id=?2",params![company,doc])?;
+            let (label,collection)= match claim.source_id.as_str(){
+                "sec_edgar"=>("SEC company facts","filing"),
+                "gleif"=>("GLEIF register","data"),
+                "ecb_fx"=>("ECB exchange rates","data"),
+                _=>(claim.source_id.as_str(),"data"),
+            };
+            let title=format!("{label} · {}",claim.fetched_at.format("%d %b %Y"));
+            tx.execute("INSERT INTO library_files(document_id,title,origin,collection)
+                VALUES(?1,?2,'Public source',?3) ON CONFLICT(document_id) DO UPDATE SET
+                origin=excluded.origin,collection=excluded.collection,
+                title=CASE WHEN library_files.origin='Public source' THEN library_files.title ELSE excluded.title END",
+                params![doc,title,collection])?;
         }
         for (id,as_of,fetched,error) in &source_states {
             if links.iter().any(|l| &l.source_id==id) {
@@ -259,6 +289,7 @@ fn refresh_with(
         }
         super::reference_hierarchy::persist_edges(&tx, &imported)?;
         store::refresh_resolutions(&tx,Utc::now().timestamp())?;
+        crate::ledger::refresh_tracking(&tx)?;
         tx.commit()
     }).map_err(|e|e.to_string())?;
     Ok(imported.len() as u32)

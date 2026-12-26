@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 export type WorkbenchSelection =
-  | { kind: 'card'; cardId: string }
+  | { kind: 'card'; cardId: string; compact?: boolean }
   | { kind: 'finding'; fingerprint: string; rowId: string | null }
   | { kind: 'artifact'; artifactId: string; view: 'preview' | 'data' };
 
@@ -16,7 +16,12 @@ interface ThreadWorkbenchState {
   segment: WorkbenchSegment;
 }
 
+export const SETUP_VERSION = 2;
+export type Theme = 'light' | 'dark' | 'system';
+
 interface UiState {
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
   onboardingVersion: number;
   quickChecksEnabled: boolean;
   selectedThreadId: string | null;
@@ -41,6 +46,8 @@ interface UiState {
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
+      theme: 'light',
+      setTheme: (theme) => set({ theme }),
       onboardingVersion: 0,
       quickChecksEnabled: false,
       selectedThreadId: null,
@@ -49,16 +56,16 @@ export const useUiStore = create<UiState>()(
       evidenceOpen: false,
       workbenchSegment: 'evidence',
       threadWorkbench: {},
-      workbenchWidth: 380,
+      workbenchWidth: 468,
       paletteOpen: false,
-      completeOnboarding: () => set({ onboardingVersion: 1 }),
+      completeOnboarding: () => set({ onboardingVersion: SETUP_VERSION }),
       setQuickChecksEnabled: (quickChecksEnabled) => set({ quickChecksEnabled }),
       setSelectedThreadId: (selectedThreadId) =>
         set((state) => {
           const workbench = selectedThreadId ? state.threadWorkbench[selectedThreadId] : undefined;
           return {
             selectedThreadId,
-            evidenceOpen: workbench?.open ?? false,
+            evidenceOpen: workbench?.open ?? Boolean(selectedThreadId),
             workbenchSegment: workbench?.segment ?? 'evidence',
             evidenceSelection: null,
           };
@@ -118,6 +125,7 @@ export const useUiStore = create<UiState>()(
       name: UI_STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
+        theme: state.theme,
         onboardingVersion: state.onboardingVersion,
         quickChecksEnabled: state.quickChecksEnabled,
         sidebarCollapsed: state.sidebarCollapsed,

@@ -41,26 +41,26 @@ interface ExactTooltipProps {
   payload?: readonly TooltipEntry[];
 }
 
-const SERIES_COLORS = ['#32d39a', '#70a7d8', '#d5aa69', '#b18bd5', '#de8585', '#7dc3bd'];
+const SERIES_COLORS = Array.from({ length: 6 }, (_, n) => 'var(--chart-' + (n + 1) + ')');
 
 export function Chart({ spec, categoryLabel }: ChartProps) {
   const data = chartRows(spec);
   const includeZero = ['bar', 'stacked_bar', 'waterfall', 'bullet'].includes(spec.kind);
   const axes = (
     <>
-      <CartesianGrid stroke="#242c2f" vertical={false} />
+      <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
       <XAxis
         dataKey="x"
-        axisLine={{ stroke: '#364044' }}
+        axisLine={{ stroke: 'var(--border-default)' }}
         tickLine={false}
-        tick={{ fill: '#778388', fontSize: 9 }}
+        tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }}
         interval="preserveStartEnd"
         tickFormatter={categoryLabel ? value => categoryLabel(String(value)) : undefined}
       />
       <YAxis
         axisLine={false}
         tickLine={false}
-        tick={{ fill: '#8d989d', fontSize: 9 }}
+        tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }}
         tickFormatter={formatAxisValue}
         tickCount={3}
         width={72}
@@ -68,7 +68,7 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
       />
       <Tooltip content={<ExactTooltip />} cursor={{ fill: 'rgba(255,255,255,.025)' }} />
       {spec.series.length > 1 && (
-        <Legend wrapperStyle={{ color: '#889398', fontSize: 9 }} />
+        <Legend wrapperStyle={{ color: 'var(--text-tertiary)', fontSize: 11 }} />
       )}
       <CartesianAnnotations spec={spec} />
     </>
@@ -89,7 +89,7 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
                 stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
                 strokeWidth={1.8}
                 dot={{ r: 2.5, strokeWidth: 0 }}
-                activeDot={{ r: 4, strokeWidth: 1, stroke: '#101416' }}
+                activeDot={{ r: 4, strokeWidth: 1, stroke: 'var(--bg-surface)' }}
                 connectNulls={false}
                 isAnimationActive={false}
               />
@@ -114,11 +114,11 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
           </AreaChart>
         ) : spec.kind === 'combo' ? (
           <ComposedChart data={data} margin={{ top: 8, right: 20, bottom: 2, left: 20 }}>
-            <CartesianGrid stroke="#242c2f" vertical={false} />
-            <XAxis dataKey="x" axisLine={{ stroke: '#364044' }} tickLine={false} tick={{ fill: '#778388', fontSize: 9 }} interval="preserveStartEnd" />
-            {spec.y.map((axis, index) => <YAxis key={axis.id} yAxisId={index} orientation={index === 1 ? 'right' : 'left'} axisLine={false} tickLine={false} tick={{ fill: '#8d989d', fontSize: 9 }} tickFormatter={formatAxisValue} tickCount={3} width={72} domain={spec.series.some((series) => series.axis === index && series.kindOverride === 'bar') ? zeroDomain : ['auto', 'auto']} />)}
+            <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
+            <XAxis dataKey="x" axisLine={{ stroke: 'var(--border-default)' }} tickLine={false} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} interval="preserveStartEnd" />
+            {spec.y.map((axis, index) => <YAxis key={axis.id} yAxisId={index} orientation={index === 1 ? 'right' : 'left'} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} tickFormatter={formatAxisValue} tickCount={3} width={72} domain={spec.series.some((series) => series.axis === index && series.kindOverride === 'bar') ? zeroDomain : ['auto', 'auto']} />)}
             <Tooltip content={<ExactTooltip />} cursor={{ fill: 'rgba(255,255,255,.025)' }} />
-            <Legend wrapperStyle={{ color: '#889398', fontSize: 9 }} />
+            <Legend wrapperStyle={{ color: 'var(--text-tertiary)', fontSize: 11 }} />
             <CartesianAnnotations spec={spec} />
             {spec.series.map((series, index) => series.kindOverride === 'bar' ? (
               <Bar key={series.id} dataKey={series.id} name={series.label} yAxisId={series.axis} fill={SERIES_COLORS[index % SERIES_COLORS.length]} radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -128,9 +128,9 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
           </ComposedChart>
         ) : spec.kind === 'scatter' ? (
           <ScatterChart margin={{ top: 8, right: 14, bottom: 2, left: 2 }}>
-            <CartesianGrid stroke="#242c2f" />
-            <XAxis type="number" dataKey="xOrdinal" tickLine={false} axisLine={{ stroke: '#364044' }} tick={{ fill: '#778388', fontSize: 9 }} />
-            <YAxis type="number" dataKey={spec.series[0]?.id} tick={{ fill: '#8d989d', fontSize: 9 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} width={72} />
+            <CartesianGrid stroke="var(--border-subtle)" />
+            <XAxis type="number" dataKey="xOrdinal" tickLine={false} axisLine={{ stroke: 'var(--border-default)' }} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} />
+            <YAxis type="number" dataKey={spec.series[0]?.id} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} width={72} />
             <Tooltip content={<ExactTooltip />} />
             <CartesianAnnotations spec={spec} />
             {spec.series.map((series, index) => <Scatter key={series.id} name={series.label} data={data} dataKey={series.id} fill={SERIES_COLORS[index % SERIES_COLORS.length]} isAnimationActive={false} />)}
@@ -138,7 +138,7 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
         ) : spec.kind === 'donut' ? (
           <PieChart>
             <Tooltip content={<ExactTooltip />} />
-            <Legend wrapperStyle={{ color: '#889398', fontSize: 9 }} />
+            <Legend wrapperStyle={{ color: 'var(--text-tertiary)', fontSize: 11 }} />
             <Pie data={donutRows(spec)} dataKey="value" nameKey="x" innerRadius="52%" outerRadius="78%" paddingAngle={1} isAnimationActive={false}>
               {donutRows(spec).map((point, index) => <Cell key={point.x} fill={SERIES_COLORS[index % SERIES_COLORS.length]} />)}
             </Pie>
@@ -147,23 +147,23 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
           <HeatmapPlot spec={spec} />
         ) : spec.kind === 'waterfall' ? (
           <BarChart data={waterfallRows(spec)} margin={{ top: 8, right: 14, bottom: 2, left: 2 }}>
-            <CartesianGrid stroke="#242c2f" vertical={false} />
-            <XAxis dataKey="x" axisLine={{ stroke: '#364044' }} tickLine={false} tick={{ fill: '#778388', fontSize: 9 }} />
-            <YAxis tick={{ fill: '#8d989d', fontSize: 9 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} width={72} domain={zeroDomain} />
+            <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
+            <XAxis dataKey="x" axisLine={{ stroke: 'var(--border-default)' }} tickLine={false} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} />
+            <YAxis tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} width={72} domain={zeroDomain} />
             <Tooltip content={<ExactTooltip />} />
             <CartesianAnnotations spec={spec} />
             <Bar dataKey="base" stackId="waterfall" fill="transparent" isAnimationActive={false} />
             <Bar dataKey="delta" stackId="waterfall" name={spec.series[0]?.label ?? 'Change'} radius={[2, 2, 0, 0]} isAnimationActive={false}>
-              {waterfallRows(spec).map((point, index) => <Cell key={point.x} fill={point.negative ? '#de8585' : SERIES_COLORS[index % SERIES_COLORS.length]} />)}
+              {waterfallRows(spec).map((point, index) => <Cell key={point.x} fill={point.negative ? 'var(--text-tertiary)' : SERIES_COLORS[index % SERIES_COLORS.length]} />)}
             </Bar>
           </BarChart>
         ) : (
           <BarChart data={data} layout={spec.kind === 'bullet' ? 'vertical' : 'horizontal'} margin={{ top: 8, right: 14, bottom: 2, left: 2 }}>
             {spec.kind === 'bullet' ? (
               <>
-                <CartesianGrid stroke="#242c2f" horizontal={false} />
-                <XAxis type="number" tick={{ fill: '#8d989d', fontSize: 9 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} domain={zeroDomain} />
-                <YAxis type="category" dataKey="x" width={80} axisLine={false} tickLine={false} tick={{ fill: '#778388', fontSize: 9 }} />
+                <CartesianGrid stroke="var(--border-subtle)" horizontal={false} />
+                <XAxis type="number" tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} tickFormatter={formatAxisValue} tickCount={3} axisLine={false} tickLine={false} domain={zeroDomain} />
+                <YAxis type="category" dataKey="x" width={80} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }} />
                 <Tooltip content={<ExactTooltip />} />
                 <CartesianAnnotations spec={spec} />
               </>
@@ -191,7 +191,7 @@ export function Chart({ spec, categoryLabel }: ChartProps) {
 function CartesianAnnotations({ spec }: ChartProps) {
   return spec.annotations.map((annotation, index) => {
     const y = annotation.y === null ? null : numericCoordinate(annotation.y);
-    const label = { value: annotation.label, fill: '#aeb9bb', fontSize: 9 };
+    const label = { value: annotation.label, fill: 'var(--text-tertiary)', fontSize: 11 };
     if (annotation.x !== null && y !== null) {
       return (
         <ReferenceDot
@@ -199,17 +199,17 @@ function CartesianAnnotations({ spec }: ChartProps) {
           x={annotation.x}
           y={y}
           r={3}
-          fill="#d5aa69"
-          stroke="#101416"
+          fill="var(--text-tertiary)"
+          stroke="var(--bg-surface)"
           label={label}
         />
       );
     }
     if (annotation.x !== null) {
-      return <ReferenceLine key={`${annotation.label}:${index}`} x={annotation.x} stroke="#d5aa69" strokeDasharray="3 3" label={label} />;
+      return <ReferenceLine key={`${annotation.label}:${index}`} x={annotation.x} stroke="var(--text-tertiary)" strokeDasharray="3 3" label={label} />;
     }
     if (y !== null) {
-      return <ReferenceLine key={`${annotation.label}:${index}`} y={y} stroke="#d5aa69" strokeDasharray="3 3" label={label} />;
+      return <ReferenceLine key={`${annotation.label}:${index}`} y={y} stroke="var(--text-tertiary)" strokeDasharray="3 3" label={label} />;
     }
     return null;
   });

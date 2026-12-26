@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Area, Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChartSpecV1 } from '@contracts/index';
 
-const COLORS = ['#7cafff', '#77c8ab', '#d7b575', '#b19cde', '#da9393'];
+const COLORS = Array.from({ length: 6 }, (_, n) => 'var(--chart-' + (n + 1) + ')');
 interface PlotDatum { rowIndex: number; label: string; values: Record<string, number | null> }
 interface TooltipProps { spec: ChartSpecV1; active?: boolean; payload?: readonly { payload?: unknown }[] }
 
@@ -29,10 +29,10 @@ function ChartDrawing({ spec }: { spec: ChartSpecV1 }) {
   if (kind.type === 'pie' || kind.type === 'donut') return <ResponsiveContainer width="100%" height={280}><PieChart><Pie data={data} dataKey={(row: PlotDatum) => row.values[kind.valueKey]} nameKey="label" innerRadius={kind.type === 'donut' ? 65 : 0} outerRadius={105} isAnimationActive={false}>{data.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip content={<ExactTooltip spec={spec} />} /></PieChart></ResponsiveContainer>;
   const series = kind.type === 'scatter' ? draft.series.filter((series) => series.key !== kind.xKey) : draft.series;
   return <ResponsiveContainer width="100%" height={280}><ComposedChart data={data} margin={{ top: 10, right: 12, bottom: 15, left: 28 }} accessibilityLayer>
-    <CartesianGrid stroke="#263142" strokeDasharray="3 3" />
-    {kind.type === 'scatter' ? <XAxis type="number" dataKey={(row: PlotDatum) => row.values[kind.xKey]} domain={plot.domain} ticks={plot.ticks.map((tick) => tick.position)} tickFormatter={(value: number) => plot.ticks.find((tick) => tick.position === value)?.label ?? ''} /> : <XAxis dataKey="label" tick={{ fill: '#aab4c3', fontSize: 10 }} interval="preserveStartEnd" />}
-    <YAxis domain={plot.domain} ticks={plot.ticks.map((tick) => tick.position)} tickFormatter={(value: number) => plot.ticks.find((tick) => tick.position === value)?.label ?? ''} tick={{ fill: '#aab4c3', fontSize: 10 }} width={110} />
-    <ReferenceLine y={0} stroke="#617087" />
+    <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
+    {kind.type === 'scatter' ? <XAxis type="number" dataKey={(row: PlotDatum) => row.values[kind.xKey]} domain={plot.domain} ticks={plot.ticks.map((tick) => tick.position)} tickFormatter={(value: number) => plot.ticks.find((tick) => tick.position === value)?.label ?? ''} /> : <XAxis dataKey="label" tick={{ fill: 'var(--text-tertiary)', fontSize: 10 }} interval="preserveStartEnd" />}
+    <YAxis domain={plot.domain} ticks={plot.ticks.map((tick) => tick.position)} tickFormatter={(value: number) => plot.ticks.find((tick) => tick.position === value)?.label ?? ''} tick={{ fill: 'var(--text-tertiary)', fontSize: 10 }} width={110} />
+    <ReferenceLine y={0} stroke="var(--border-default)" />
     <Tooltip content={<ExactTooltip spec={spec} />} />
     {series.map((series, index) => {
       const props = { dataKey: (row: PlotDatum) => row.values[series.key], name: series.label, stroke: COLORS[index % COLORS.length], fill: COLORS[index % COLORS.length], isAnimationActive: false };

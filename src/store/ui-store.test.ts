@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { useUiStore } from './ui-store';
+import { SETUP_VERSION, useUiStore } from './ui-store';
 
 describe('evidence selection store', () => {
   beforeEach(() => {
@@ -23,7 +23,7 @@ describe('evidence selection store', () => {
     useUiStore.getState().completeOnboarding();
     useUiStore.getState().setQuickChecksEnabled(false);
 
-    expect(useUiStore.getState().onboardingVersion).toBe(1);
+    expect(useUiStore.getState().onboardingVersion).toBe(SETUP_VERSION);
     expect(useUiStore.getState().quickChecksEnabled).toBe(false);
   });
 

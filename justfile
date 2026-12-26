@@ -1,5 +1,8 @@
 set shell := ["cargo", "run", "--quiet", "--manifest-path", "xtask/Cargo.toml", "--"]
 
+tokens:
+  tokens
+
 dev:
   dev
 
@@ -29,6 +32,9 @@ eval *args="":
 
 doc-gallery:
   doc-gallery
+
+measure-voice:
+  measure-voice
 
 sample-data:
   sample-data

@@ -26,6 +26,11 @@ fn main() -> ExitCode {
     }
     let command = env::args().nth(1).unwrap_or_else(|| "help".into());
     let result = match command.as_str() {
+        "measure-voice" => run(&root, "cargo", [
+            "run", "--release", "--manifest-path", "src-tauri/Cargo.toml", "--features", "voice",
+            "--example", "measure_voice",
+        ]),
+        "tokens" => run(&root, "node", ["scripts/tokens.mjs"]),
         "dev" => run(&root, package_runner(), ["desktop:dev"]),
         "build" => run(&root, package_runner(), ["desktop:build"]),
         "test" => test(&root),
@@ -757,6 +762,7 @@ fn print_help() {
          \n  eval [--model <name>]  run five live endpoint trials per grounding case\
          \n  eval never-stuck  run the offline breadth-first follow-up acceptance walk\
          \n  doc-gallery  render every document template and an HTML contact sheet\
+         \n  measure-voice  measure local CPU speech recognition on a synthetic clip\
          \n  sample-data  validate fictional names and generate the sample workspace files\
          \n  saudi-verify  verify Saudi manifest paths remain allowed by robots.txt\
          \n  saudi-record [--geo]  refresh the bounded Saudi parser fixtures; --geo records ODP fixtures from KSA\

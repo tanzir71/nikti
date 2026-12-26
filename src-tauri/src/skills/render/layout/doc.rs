@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::contracts::DocumentDepth;
+use crate::contracts::{DocumentDepth, DocumentTemplateId};
 use crate::contracts::{AnswerChartKind, CellValue, ChartSpec, NumberFormat, SkillDataset};
 use crate::documents::{
     CalloutKind as ComposedCalloutKind, ComposedDocument, DocBlock, DocColumnKind, DocSection,
@@ -14,6 +14,7 @@ pub type Length = Fixed;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
     pub title: String,
+    pub prefer_single_page: bool,
     pub context: String,
     pub classification: String,
     pub run_label: Option<String>,
@@ -515,6 +516,13 @@ impl Document {
             .collect();
         Self {
             title: document.masthead.title.clone(),
+            prefer_single_page: document.options.depth == DocumentDepth::Brief
+                && matches!(
+                    document.template,
+                    DocumentTemplateId::InvestmentMemo
+                        | DocumentTemplateId::PortfolioOnePager
+                        | DocumentTemplateId::IntegrityReview
+                ),
             context: format!(
                 "{} · {}",
                 document.masthead.title,
@@ -645,6 +653,7 @@ impl Document {
         }
         Self {
             title: title.into(),
+            prefer_single_page: false,
             context: "Verified local data".into(),
             classification: "INTERNAL".into(),
             run_label: None,

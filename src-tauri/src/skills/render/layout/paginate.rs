@@ -50,7 +50,10 @@ pub struct PlacedPage {
     pub fragments: Vec<PlacedFragment>,
 }
 
-pub fn paginate(items: Vec<FlowItem>, document: &Document) -> Vec<PlacedPage> {
+pub fn paginate(mut items: Vec<FlowItem>, document: &Document) -> Vec<PlacedPage> {
+    if document.prefer_single_page && fit_brief(&mut items) {
+        return place_pages(vec![items], document);
+    }
     let mut reservations = Vec::<Fixed>::new();
     let mut pages = Vec::new();
     for _ in 0..3 {
@@ -65,6 +68,55 @@ pub fn paginate(items: Vec<FlowItem>, document: &Document) -> Vec<PlacedPage> {
         reservations = next;
     }
     place_pages(pages, document)
+}
+
+// Try the ordinary layout first, then tighten whitespace, then section
+// headings and leading. Never remove evidence, shrink body text, or split a
+// wrapped row to make a brief fit. If it cannot fit, keep normal pagination.
+fn fit_brief(items: &mut [FlowItem]) -> bool {
+    if items.is_empty() || items.iter().any(|item| item.kind == FlowKind::PageBreak) {
+        return false;
+    }
+    let available = Fixed::from_mm(TOP_MM - BOTTOM_MM) - footnote_reservation(items);
+    // Fixed is a per-page unit. Its saturating sum can undercount a long
+    // document, so accumulate the full document height in a wider type.
+    let total: i64 = items.iter().map(|item| i64::from(item.height.raw())).sum();
+    let needed = total - i64::from(available.raw());
+    if needed <= 0 {
+        return true;
+    }
+    for compact in [false, true] {
+        let saving = |item: &FlowItem| {
+            let min = match item.kind {
+                FlowKind::Spacer if item.height <= Fixed::from_mm(3) => {
+                    Fixed::from_mm_f32(if compact { 0.65 } else { 1.25 })
+                }
+                FlowKind::Heading if compact && item.block_id != "cover" => Fixed::from_mm(6),
+                FlowKind::Paragraph if compact => Fixed::from_mm_f32(4.25),
+                FlowKind::TableHeader | FlowKind::TableRow | FlowKind::TableFooter if compact => {
+                    // Only take padding. Each additional wrapped line still gets 3.5 mm.
+                    item.height - Fixed::from_mm_f32(0.5)
+                }
+                FlowKind::Chart if compact => Fixed::from_mm(48),
+                _ => item.height,
+            };
+            i64::from((item.height - min).raw().max(0))
+        };
+        let budget: i64 = items.iter().map(saving).sum();
+        if budget < needed {
+            continue;
+        }
+        for item in items.iter_mut() {
+            // Round up in fixed point so the last line always clears the notes.
+            let reduction = (saving(item) * needed + budget - 1) / budget;
+            item.height = item.height - Fixed::from_raw(reduction as i32);
+            if compact && item.kind == FlowKind::Heading && item.block_id != "cover" {
+                item.size_tenths = item.size_tenths.min(110);
+            }
+        }
+        return true;
+    }
+    false
 }
 
 fn split_pages(items: Vec<FlowItem>, reservations: &[Fixed]) -> Vec<Vec<FlowItem>> {
@@ -235,7 +287,10 @@ fn place_pages(pages: Vec<Vec<FlowItem>>, document: &Document) -> Vec<PlacedPage
                         text: format!("[{number}] {text}"),
                         size_tenths: 60,
                         align: TextAlign::Start,
-                        link: None,
+                        link: document
+                            .footnotes
+                            .get(&number)
+                            .and_then(|runs| super::doc::first_link(runs)),
                         chart: None,
                     });
                     note_y += Fixed::from_mm(FOOTNOTE_HEIGHT_MM);
@@ -290,5 +345,95 @@ fn push(page: &mut PlacedPage, y: Fixed, x: Fixed, width: Fixed, item: &FlowItem
                 segment.align,
             )
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::doc::{Inline, TextStyle};
+    use super::*;
+
+    fn brief() -> Document {
+        Document {
+            title: "Memo".into(),
+            prefer_single_page: true,
+            context: String::new(),
+            classification: "Internal".into(),
+            run_label: None,
+            blocks: Vec::new(),
+            footnotes: [(
+                1,
+                vec![Inline::Link {
+                    target: "https://example.org/filing.pdf".into(),
+                    inlines: vec![Inline::Text {
+                        text: "Filing, page 3".into(),
+                        style: TextStyle::default(),
+                    }],
+                }],
+            )]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    fn line(index: usize) -> FlowItem {
+        FlowItem {
+            block_id: format!("line-{index}"),
+            text: format!("Amount {index} [1]"),
+            height: Fixed::from_mm_f32(5.5),
+            size_tenths: 80,
+            kind: FlowKind::Paragraph,
+            segments: Vec::new(),
+            link: None,
+            chart: None,
+            keep_with_next: false,
+            break_penalty: 0,
+            footnotes: vec![1],
+            defer_once: false,
+        }
+    }
+
+    #[test]
+    fn small_overflow_keeps_all_lines_and_the_linked_note() {
+        let items: Vec<_> = (0..49).map(line).collect();
+        let mut document = brief();
+        let pages = paginate(items.clone(), &document);
+        assert_eq!(pages.len(), 1);
+        let parts = &pages[0].fragments;
+        assert_eq!(parts.len(), items.len() + 1);
+        for (fragment, item) in parts.iter().zip(&items) {
+            assert_eq!(fragment.text, item.text);
+            assert_eq!(fragment.size_tenths, item.size_tenths);
+            assert!(fragment.y >= Fixed::from_mm(BOTTOM_MM + FOOTNOTE_HEIGHT_MM + 2));
+        }
+        let note = parts.last().unwrap();
+        assert_eq!(note.kind, FragmentKind::Footnote);
+        assert_eq!(note.link.as_deref(), Some("https://example.org/filing.pdf"));
+        document.prefer_single_page = false;
+        assert_eq!(paginate(items, &document).len(), 2);
+    }
+
+    #[test]
+    fn preserve_explicit_breaks_and_normal_spacing_when_a_brief_cannot_fit() {
+        let mut items: Vec<_> = (0..100).map(line).collect();
+        let original = items.clone();
+        assert!(!fit_brief(&mut items));
+        assert_eq!(items, original);
+        let pages = paginate(items, &brief());
+        assert!(pages.len() > 1);
+        assert_eq!(
+            pages
+                .iter()
+                .flat_map(|p| &p.fragments)
+                .filter(|f| f.kind == FragmentKind::Paragraph)
+                .count(),
+            original.len()
+        );
+        let mut page_break = line(1);
+        page_break.kind = FlowKind::PageBreak;
+        assert_eq!(
+            paginate(vec![line(0), page_break, line(2)], &brief()).len(),
+            2
+        );
     }
 }

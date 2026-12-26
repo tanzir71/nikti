@@ -11,6 +11,9 @@ use crate::contracts::{ArtifactKind, SkillDataset};
 use crate::documents::{ComposedDocument, DocBlock, run_text};
 
 pub fn render(kind: ArtifactKind, document: &ComposedDocument) -> Result<Vec<u8>, String> {
+    if document.verification.figures_by_model != 0 {
+        return Err("Remove model-written numbers before rendering.".into());
+    }
     let dataset = document.as_dataset();
     let title = &document.masthead.title;
     match kind {

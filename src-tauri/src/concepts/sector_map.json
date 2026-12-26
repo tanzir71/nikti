@@ -1,0 +1,14 @@
+{
+  "Energy": { "gva": "B", "pos": null, "extras": ["oil_production", "oil_prices"] },
+  "Materials": { "gva": "C", "pos": null, "extras": [] },
+  "Capital Goods": { "gva": "C,F", "pos": null, "extras": ["building_permits"] },
+  "Transportation": { "gva": "H_J", "pos": "Transportation and storage", "extras": [] },
+  "Consumer Services": { "gva": "G_I", "pos": "Accommodation and food service activities", "extras": ["hotel_occupancy"] },
+  "Retailing": { "gva": "G_I", "pos": "Wholesale and retail trade", "extras": [] },
+  "Food & Beverage": { "gva": "C", "pos": null, "extras": ["inflation_cpi"] },
+  "Banks": { "gva": "KTL", "pos": null, "extras": ["bank_npl", "bank_credit", "bank_deposits"] },
+  "Software and Services": { "gva": "H_J", "pos": "Information and communication", "extras": [] },
+  "Utilities": { "gva": "DTE", "pos": "Electricity, gas, steam and air conditioning supply", "extras": [] },
+  "REITs": { "gva": "KTL", "pos": null, "extras": ["real_estate_prices"] },
+  "Real Estate Mgmt/Developmt": { "gva": "KTL,F", "pos": null, "extras": ["real_estate_prices", "building_permits"] }
+}

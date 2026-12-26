@@ -1,0 +1,75 @@
+{
+  "manifestVersion": "1",
+  "listings": [
+    "https://www.mof.gov.sa/en/financialreport/2026/Pages/default.aspx",
+    "https://www.mof.gov.sa/en/financialreport/2025/Pages/default.aspx",
+    "https://www.mof.gov.sa/en/budget/Pages/default.aspx",
+    "https://www.mof.gov.sa/ar/financialreport/2026/Pages/default.aspx",
+    "https://www.mof.gov.sa/ar/financialreport/2025/Pages/default.aspx",
+    "https://www.mof.gov.sa/ar/budget/Pages/default.aspx",
+    "https://www.ia.gov.sa/en/reports",
+    "https://www.sama.gov.sa/en-US/Publications/Pages/default.aspx",
+    "https://www.sama.gov.sa/en-US/EconomicReports/Pages/default.aspx",
+    "https://mep.gov.sa/en/knowledge-base/economic-reports",
+    "https://crsd.gov.sa/en/MediaCenter/Announcements/Pages/default.aspx",
+    "https://uqn.gov.sa/"
+  ],
+  "pinned": [
+    {
+      "id": "companies_law_misa_en",
+      "titleEn": "Companies Law",
+      "titleAr": "نظام الشركات",
+      "url": "https://misa.gov.sa/app/uploads/2025/07/Companies-Law.pdf",
+      "canonicalUrl": "https://laws.boe.gov.sa/",
+      "issuer": "Bureau of Experts at the Council of Ministers",
+      "language": "en",
+      "versionDate": "2025-07-01",
+      "importOnly": false
+    },
+    {
+      "id": "cma_corporate_governance_en",
+      "titleEn": "Corporate Governance Regulations",
+      "titleAr": "لائحة حوكمة الشركات",
+      "url": "https://cma.gov.sa/en/RulesRegulations/Regulations/Documents/CorporateGovernanceRegulations1.pdf",
+      "canonicalUrl": "https://cma.gov.sa/en/RulesRegulations/Regulations/Pages/details.aspx?code=2",
+      "issuer": "Capital Market Authority",
+      "language": "en",
+      "versionDate": "2023-01-18",
+      "importOnly": true
+    },
+    {
+      "id": "cma_offer_and_continuing_obligations_en",
+      "titleEn": "Rules on the Offer of Securities and Continuing Obligations",
+      "titleAr": "قواعد طرح الأوراق المالية والالتزامات المستمرة",
+      "url": "https://cma.gov.sa/en/RulesRegulations/Regulations/Documents/RULES_ON_THE_OFFER_OF_SECURITIES_AND_CONTINUING_OBLIGATIONS.PDF",
+      "canonicalUrl": "https://cma.gov.sa/en/RulesRegulations/Regulations/Pages/details.aspx?code=111",
+      "issuer": "Capital Market Authority",
+      "language": "en",
+      "versionDate": "2026-01-19",
+      "importOnly": true
+    },
+    {
+      "id": "cma_auditor_rules_en",
+      "titleEn": "Rules for Auditors of Entities Subject to the Authority's Supervision",
+      "titleAr": "قواعد مراجعي حسابات المنشآت الخاضعة لإشراف الهيئة",
+      "url": "https://cma.gov.sa/en/RulesRegulations/Regulations/Documents/Rules-Registering-Auditors-of-Entities-EN_2026.pdf",
+      "canonicalUrl": "https://cma.gov.sa/en/RulesRegulations/Regulations/Pages/details.aspx?code=21",
+      "issuer": "Capital Market Authority",
+      "language": "en",
+      "versionDate": "2026-08-12",
+      "importOnly": true
+    },
+    {
+      "id": "saudi_exchange_listing_rules_en",
+      "titleEn": "Listing Rules",
+      "titleAr": "قواعد الإدراج",
+      "url": "https://www.saudiexchange.sa/wps/wcm/connect/e4bfbba8-4932-4b0c-b405-c922ac56d780/Listing%2BRules_ENG.pdf?CVID=pWy1wDp&MOD=AJPERES",
+      "canonicalUrl": "https://www.saudiexchange.sa/wps/portal/saudiexchange/rules-guidance/market-rules-forms/rules/",
+      "issuer": "Saudi Exchange",
+      "language": "en",
+      "versionDate": "2026-04-01",
+      "importOnly": true
+    }
+  ],
+  "importOnlyHosts": ["rulebook.sama.gov.sa", "saudiexchange.sa"]
+}

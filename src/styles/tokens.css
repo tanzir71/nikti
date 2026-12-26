@@ -1,0 +1,10 @@
+/* Generated from design/tokens.json. */
+:root {
+  --bg: #0b0d0f; --rail: #101315; --surface: #121517; --panel: #161a1d;
+  --panel-raised: #1a1f22; --border: #292f33; --border-soft: #20262a;
+  --text: #f1f3f4; --text-soft: #bec1c5; --muted: #7f898f;
+  --accent: #00d991; --accent-soft: rgba(0,217,145,.1); --accent-border: rgba(0,217,145,.3);
+  --danger: #f87171; --warning: #f6c85f; --blue: #76a9fa;
+  --type-caption: 11px; --type-ui: 12px; --type-body: 13px; --type-section: 15px; --type-title: 18px;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600;
+}

@@ -1,0 +1,9 @@
+{
+  "manifestVersion": "1",
+  "registries": [
+    { "id": "cma_registered_accounting_firms", "url": "https://cma.gov.sa/en/Market/rafs/Pages/default.aspx", "parser": "table", "tier": "A", "importOnly": true },
+    { "id": "sama_licensed_banks", "url": "https://www.sama.gov.sa/en-US/Supervision/LicenseEntities/Pages/LocalBanks.aspx", "parser": "list", "category": "bank", "tier": "A" },
+    { "id": "sama_licensed_finance_companies", "url": "https://www.sama.gov.sa/en-US/Supervision/LicenseEntities/Pages/MultiActivitiesLicensedEntities.aspx", "parser": "list", "category": "finance", "tier": "A" },
+    { "id": "sama_licensed_payment_providers", "url": "https://www.sama.gov.sa/en-us/payment/pages/licensed_payment_service_providers_companies.aspx", "parser": "list", "category": "payment", "tier": "A" }
+  ]
+}

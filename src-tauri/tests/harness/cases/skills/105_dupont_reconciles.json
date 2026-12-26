@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "105_dupont_reconciles",
+  "skillId": "dupont_decomposition",
+  "query": "Run Alpha three-step DuPont using net income, revenue, total assets, and total equity for FY2023 and FY2024",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

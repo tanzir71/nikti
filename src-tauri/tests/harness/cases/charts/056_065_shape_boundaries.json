@@ -1,0 +1,47 @@
+[
+  {"family":"chart","id":"056_one_point_no_chart","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue","summary":"Revenue {V1}","values":{"V1":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":0,"firstKind":null,"firstPoints":null}},
+  {"family":"chart","id":"057_two_points_bar","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue 2023","summary":"Revenue {V1}","values":{"V1":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2024","summary":"Revenue {V2}","values":{"V2":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":1,"firstKind":"bar","firstPoints":2}},
+  {"family":"chart","id":"058_duplicate_period_deduplicated","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue 2023","summary":"Revenue {V1}","values":{"V1":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2024 A","summary":"Revenue {V2}","values":{"V2":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E3","kind":"fact","label":"Revenue 2024 B","summary":"Revenue {V3}","values":{"V3":"126"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":1,"firstKind":"bar","firstPoints":2}},
+  {"family":"chart","id":"059_missing_primary_value","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue 2023","summary":"Revenue unavailable","values":{},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2024","summary":"Revenue unavailable","values":{},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":0,"firstKind":null,"firstPoints":null}},
+  {"family":"chart","id":"060_chunk_cards_do_not_chart","cards":[
+    {"id":"E1","kind":"chunk","label":"Filing page","summary":"Revenue discussion {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"local_document","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":"line","expected":{"count":0,"firstKind":null,"firstPoints":null}},
+  {"family":"chart","id":"061_two_metric_series","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue 2023","summary":"Revenue {V1}","values":{"V1":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2024","summary":"Revenue {V2}","values":{"V2":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E3","kind":"fact","label":"Income 2023","summary":"Income {V3}","values":{"V3":"12"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"net_income","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E4","kind":"fact","label":"Income 2024","summary":"Income {V4}","values":{"V4":"20"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"net_income","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":2,"firstKind":"bar","firstPoints":2}},
+  {"family":"chart","id":"062_three_entity_cross_section","cards":[
+    {"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Revenue {V1}","values":{"V1":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Beta revenue","summary":"Revenue {V2}","values":{"V2":"110"},"seriesKey":{"entityId":"beta","entityName":"Beta","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E3","kind":"fact","label":"Gamma revenue","summary":"Revenue {V3}","values":{"V3":"90"},"seriesKey":{"entityId":"gamma","entityName":"Gamma","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":1,"firstKind":"bar","firstPoints":3}},
+  {"family":"chart","id":"063_two_entity_cross_section_too_small","cards":[
+    {"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Revenue {V1}","values":{"V1":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Beta revenue","summary":"Revenue {V2}","values":{"V2":"110"},"seriesKey":{"entityId":"beta","entityName":"Beta","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":0,"firstKind":null,"firstPoints":null}},
+  {"family":"chart","id":"064_four_period_line","cards":[
+    {"id":"E1","kind":"fact","label":"Revenue 2021","summary":"Revenue {V1}","values":{"V1":"70"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2021","periodOrdinal":32351,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2022","summary":"Revenue {V2}","values":{"V2":"80"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2022","periodOrdinal":32367,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E3","kind":"fact","label":"Revenue 2023","summary":"Revenue {V3}","values":{"V3":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E4","kind":"fact","label":"Revenue 2024","summary":"Revenue {V4}","values":{"V4":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":"donut","expected":{"count":1,"firstKind":"line","firstPoints":4}},
+  {"family":"chart","id":"065_unsorted_input_is_ordered","cards":[
+    {"id":"E3","kind":"fact","label":"Revenue 2024","summary":"Revenue {V3}","values":{"V3":"125"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E1","kind":"fact","label":"Revenue 2022","summary":"Revenue {V1}","values":{"V1":"80"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2022","periodOrdinal":32367,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+    {"id":"E2","kind":"fact","label":"Revenue 2023","summary":"Revenue {V2}","values":{"V2":"100"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2023","periodOrdinal":32383,"unit":"SAR"},"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+  ],"hint":null,"expected":{"count":1,"firstKind":"line","firstPoints":3}}
+]

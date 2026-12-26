@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "108_earnings_quality",
+  "skillId": "earnings_quality_screen",
+  "query": "Screen Alpha earnings quality using net income operating cash flow assets capex revenue and accounts receivable for FY2023 and FY2024",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

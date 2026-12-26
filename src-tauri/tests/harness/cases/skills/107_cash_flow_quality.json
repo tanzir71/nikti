@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "107_cash_flow_quality",
+  "skillId": "cash_flow_quality",
+  "query": "Screen Alpha net income operating cash flow total assets capital expenditure and revenue for FY2023 and FY2024",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 3, "gapKeys": [], "assumptionsBlank": false}
+}

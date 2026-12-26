@@ -1,0 +1,1 @@
+{"cubes":[{"name":"gastat_inflation","caption":"inflation","annotations":{"table_en":"Consumer Price Index","table_ar":"الرقم القياسي لأسعار المستهلك","source_name":"General Authority for Statistics (GASTAT)","topic_en":"Prices","topic_ar":"الأسعار","required_dimensions":"Month"},"dimensions":[{"name":"Month","type":"time","hierarchies":[{"levels":[{"time_scale":"month"}]}]}]}]}

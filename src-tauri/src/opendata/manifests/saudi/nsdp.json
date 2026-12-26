@@ -1,0 +1,48 @@
+{
+  "id": "nsdp_sdmx",
+  "manifestVersion": "1",
+  "title": {
+    "en": "Saudi Arabia National Summary Data Page (IMF SDDS)",
+    "ar": "صفحة البيانات الوطنية الموجزة للمملكة العربية السعودية"
+  },
+  "publisher": {
+    "en": "Saudi Arabia NSDP (Ministry of Finance)",
+    "ar": "صفحة البيانات الوطنية الموجزة (وزارة المالية)"
+  },
+  "tier": "A",
+  "baseUrl": "https://mof.gov.sa/en/NSDP/SDMX/",
+  "cadence": "P1M",
+  "grace": "P21D",
+  "http": {
+    "http1Only": true,
+    "minSpacingMs": 2000,
+    "timeoutS": 60,
+    "maxBytes": 2000000
+  },
+  "files": [
+    { "name": "Balance of Payments.xml", "unitCurrency": "SAR" },
+    { "name": "CGD_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "CGO_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "CPI_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "Central Bank Survey.xml", "unitCurrency": "SAR" },
+    { "name": "Depository Corporations Survey.xml", "unitCurrency": "SAR" },
+    { "name": "EMP_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "Exchange Rates.xml", "unitCurrency": "SAR" },
+    { "name": "External Debt.xml", "unitCurrency": "SAR" },
+    { "name": "GGO_Saudi_Arabia.xml", "unitCurrency": "SAR", "cadence": "P1Y", "grace": "P120D" },
+    { "name": "IPI_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "Interest Rates.xml", "unitCurrency": "SAR" },
+    { "name": "International Investment Position (IIP).xml", "unitCurrency": "SAR" },
+    { "name": "MET_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "MET_Saudi_Arabia_USD.XML", "unitCurrency": "USD" },
+    { "name": "NAG_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "Official Reserve Assets.xml", "unitCurrency": "SAR" },
+    { "name": "POP_Saudi_Arabia.xml", "unitCurrency": "SAR", "cadence": "P1Y", "grace": "P120D" },
+    { "name": "PPI_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "SAU Gender.xml", "unitCurrency": "SAR" },
+    { "name": "Template on International Reserves and Foreign Currency Liquidity.xml", "unitCurrency": "SAR" },
+    { "name": "UEM_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "WOE_Saudi_Arabia.xml", "unitCurrency": "SAR" },
+    { "name": "financial soundness indicators.xml", "unitCurrency": "SAR" }
+  ]
+}

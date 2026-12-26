@@ -1,0 +1,193 @@
+{
+  "id": "datasaudi",
+  "manifestVersion": "2",
+  "title": {
+    "en": "DataSaudi",
+    "ar": "بيانات السعودية"
+  },
+  "publisher": {
+    "en": "Ministry of Economy and Planning",
+    "ar": "وزارة الاقتصاد والتخطيط"
+  },
+  "tier": "B",
+  "baseUrl": "https://api.datasaudi.sa/tesseract/",
+  "cadence": "P1M",
+  "grace": "P21D",
+  "http": {
+    "http1Only": false,
+    "minSpacingMs": 1000,
+    "timeoutS": 60,
+    "maxBytes": 2000000
+  },
+  "queries": [
+    {
+      "cube": "gastat_inflation",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month", "Main Division"],
+      "measures": [
+        { "name": "Inflation", "labelEn": "Consumer price index", "labelAr": "الرقم القياسي لأسعار المستهلك", "valueKind": "index", "unit": "index (2023 = 100)", "scale": 0, "displayPrecision": 1 },
+        { "name": "Inflation rate", "labelEn": "CPI inflation", "labelAr": "تضخم أسعار المستهلك", "valueKind": "percent", "unit": "% y/y", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "main_division", "idColumn": "Main Division ID", "labelColumn": "Main Division" }
+      ],
+      "limit": 5000
+    },
+    {
+      "cube": "sama_interest_rates_month",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month"],
+      "measures": [
+        { "name": "Repo Rate", "labelEn": "Repo rate", "labelAr": "معدل الريبو", "valueKind": "percent", "unit": "%", "scale": 0, "displayPrecision": 2 },
+        { "name": "Reverse Repo Rate", "labelEn": "Reverse repo rate", "labelAr": "معدل الريبو العكسي", "valueKind": "percent", "unit": "%", "scale": 0, "displayPrecision": 2 },
+        { "name": "Saudi Interbank Offered Rates", "labelEn": "3-month SAIBOR", "labelAr": "سايبور 3 أشهر", "valueKind": "percent", "unit": "%", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [],
+      "limit": 1000
+    },
+    {
+      "cube": "gastat_rate_gender_nationality_kingdom",
+      "periodColumn": "Quarter",
+      "frequency": "Q",
+      "drilldowns": ["Quarter", "Sex", "Nationality"],
+      "measures": [
+        { "name": "Unemployment Rate", "labelEn": "Unemployment rate", "labelAr": "معدل البطالة", "valueKind": "percent", "unit": "%", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "nationality", "idColumn": "Nationality ID", "labelColumn": "Nationality" },
+        { "key": "sex", "idColumn": "Sex ID", "labelColumn": "Sex" }
+      ],
+      "limit": 5000
+    },
+    {
+      "cube": "gastat_real_estate",
+      "periodColumn": "Quarter",
+      "frequency": "Q",
+      "drilldowns": ["Quarter", "Nation"],
+      "measures": [
+        { "name": "Price Index", "labelEn": "Real estate price index", "labelAr": "الرقم القياسي لأسعار العقارات", "valueKind": "index", "unit": "index", "scale": 0, "displayPrecision": 2 },
+        { "name": "Growth", "labelEn": "Real estate price growth", "labelAr": "نمو أسعار العقارات", "valueKind": "percent", "unit": "% y/y", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "nation", "idColumn": "Nation ID", "labelColumn": "Nation" }
+      ],
+      "limit": 1000
+    },
+    {
+      "cube": "producer_price_index_monthly",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month", "Economic Activity"],
+      "measures": [
+        { "name": "Producer Price Index", "labelEn": "Producer price index", "labelAr": "الرقم القياسي لأسعار المنتجين", "valueKind": "index", "unit": "index", "scale": 0, "displayPrecision": 2 },
+        { "name": "Producer Price Index Growth Rate (YoY)", "labelEn": "Producer price inflation", "labelAr": "تضخم أسعار المنتجين", "valueKind": "fraction", "unit": "% y/y", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "economic_activity", "idColumn": "Economic Activity ID", "labelColumn": "Economic Activity" }
+      ],
+      "limit": 5000
+    },
+    {
+      "cube": "pmi",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month"],
+      "measures": [
+        { "name": "Purchasing Manager Index", "labelEn": "Purchasing managers' index", "labelAr": "مؤشر مديري المشتريات", "valueKind": "index", "unit": "index", "scale": 0, "displayPrecision": 1 }
+      ],
+      "facets": [],
+      "limit": 1000
+    },
+    {
+      "cube": "sama_money_supply_month",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month"],
+      "measures": [
+        { "name": "Million SAR", "labelEn": "Money supply", "labelAr": "عرض النقود", "valueKind": "amount", "unit": "SAR million", "scale": 6, "displayPrecision": 0 },
+        { "name": "Growth Rate", "labelEn": "Money supply growth", "labelAr": "نمو عرض النقود", "valueKind": "percent", "unit": "% y/y", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [],
+      "limit": 1000
+    },
+    {
+      "cube": "sama_pos_transactions_mada",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month"],
+      "measures": [
+        { "name": "Sales", "labelEn": "Point-of-sale sales", "labelAr": "مبيعات نقاط البيع", "valueKind": "amount", "unit": "SAR thousand", "scale": 3, "displayPrecision": 0 },
+        { "name": "Number of Transactions", "labelEn": "Point-of-sale transactions", "labelAr": "عدد عمليات نقاط البيع", "valueKind": "count", "unit": "transactions", "scale": 0, "displayPrecision": 0 }
+      ],
+      "facets": [],
+      "limit": 1000
+    },
+    {
+      "cube": "sama_bank_credit_month",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month", "ISIC4"],
+      "measures": [
+        { "name": "Million SAR", "labelEn": "Bank credit", "labelAr": "الائتمان المصرفي", "valueKind": "amount", "unit": "SAR million", "scale": 6, "displayPrecision": 0 }
+      ],
+      "facets": [
+        { "key": "isic4", "idColumn": "ISIC4 ID", "labelColumn": "ISIC4" }
+      ],
+      "limit": 5000
+    },
+    {
+      "cube": "tadawul_indicators",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month", "Indicator"],
+      "measures": [
+        { "name": "Value", "labelEn": "Tadawul indicator", "labelAr": "مؤشر تداول", "valueKind": "index", "unit": "index", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "indicator", "idColumn": "Indicator ID", "labelColumn": "Indicator" }
+      ],
+      "limit": 5000
+    },
+    {
+      "cube": "gastat_gdp_by_main_activities_quarterly",
+      "periodColumn": "Quarter",
+      "frequency": "Q",
+      "drilldowns": ["Quarter", "Main Economic Activities"],
+      "measures": [
+        { "name": "Real GDP Growth Rate (YoY)", "labelEn": "Real GDP growth", "labelAr": "نمو الناتج المحلي الإجمالي الحقيقي", "valueKind": "fraction", "unit": "% y/y", "scale": 0, "displayPrecision": 2 }
+      ],
+      "facets": [
+        { "key": "activity", "idColumn": "Main Economic Activities ID", "labelColumn": "Main Economic Activities" }
+      ],
+      "limit": 1000
+    },
+    {
+      "cube": "mof_government_revenues_expenditures_quarter",
+      "periodColumn": "Quarter",
+      "frequency": "Q",
+      "drilldowns": ["Quarter", "Type"],
+      "measures": [
+        { "name": "SAR Billions", "labelEn": "Government fiscal flow", "labelAr": "التدفقات المالية الحكومية", "valueKind": "amount", "unit": "SAR billion", "scale": 9, "displayPrecision": 0 }
+      ],
+      "facets": [
+        { "key": "type", "idColumn": "Type ID", "labelColumn": "Type" }
+      ],
+      "limit": 1000
+    },
+    {
+      "cube": "gastat_trade_balance",
+      "periodColumn": "Month",
+      "frequency": "M",
+      "drilldowns": ["Month"],
+      "measures": [
+        { "name": "Exports", "labelEn": "Exports", "labelAr": "الصادرات", "valueKind": "amount", "unit": "SAR million", "scale": 6, "displayPrecision": 0 },
+        { "name": "Imports", "labelEn": "Imports", "labelAr": "الواردات", "valueKind": "amount", "unit": "SAR million", "scale": 6, "displayPrecision": 0 },
+        { "name": "Trade Balance", "labelEn": "Trade balance", "labelAr": "الميزان التجاري", "valueKind": "amount", "unit": "SAR million", "scale": 6, "displayPrecision": 0 }
+      ],
+      "facets": [],
+      "limit": 5000
+    }
+  ]
+}

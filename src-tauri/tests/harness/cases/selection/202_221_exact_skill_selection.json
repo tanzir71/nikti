@@ -1,0 +1,22 @@
+[
+  {"family":"selection","id":"202_select_coverage_report","query":"Run coverage report for this thread","expected_skill":"coverage_report","requires_confirmation":false},
+  {"family":"selection","id":"203_select_source_coverage_map","query":"Create a source coverage map","expected_skill":"source_coverage_map","requires_confirmation":false},
+  {"family":"selection","id":"204_select_data_room_index","query":"Build a data room index","expected_skill":"data_room_index","requires_confirmation":false},
+  {"family":"selection","id":"205_select_peer_comparison","query":"Run a peer comparison","expected_skill":"peer_comparison","requires_confirmation":false},
+  {"family":"selection","id":"206_select_ratio_analysis","query":"Perform ratio analysis","expected_skill":"ratio_analysis","requires_confirmation":false},
+  {"family":"selection","id":"207_select_variance_bridge","query":"Build a variance bridge","expected_skill":"variance_bridge","requires_confirmation":false},
+  {"family":"selection","id":"208_select_dupont","query":"Run dupont decomposition","expected_skill":"dupont_decomposition","requires_confirmation":false},
+  {"family":"selection","id":"209_select_working_capital","query":"Run working capital analysis","expected_skill":"working_capital_analysis","requires_confirmation":false},
+  {"family":"selection","id":"210_select_cash_flow_quality","query":"Screen cash flow quality","expected_skill":"cash_flow_quality","requires_confirmation":false},
+  {"family":"selection","id":"211_select_table_extraction","query":"Run table extraction","expected_skill":"table_extraction","requires_confirmation":false},
+  {"family":"selection","id":"212_select_normalize_statements","query":"Run normalize statements","expected_skill":"normalize_statements","requires_confirmation":false},
+  {"family":"selection","id":"213_select_reconcile_sources","query":"Run reconcile sources","expected_skill":"reconcile_sources","requires_confirmation":false},
+  {"family":"selection","id":"214_select_segment_analysis","query":"Run segment analysis","expected_skill":"segment_analysis","requires_confirmation":false},
+  {"family":"selection","id":"215_select_sensitivity_table","query":"Build a sensitivity table","expected_skill":"sensitivity_table","requires_confirmation":false},
+  {"family":"selection","id":"216_select_covenant_monitor","query":"Run covenant monitor","expected_skill":"covenant_monitor","requires_confirmation":false},
+  {"family":"selection","id":"217_select_summarize_filing","query":"Run summarize filing","expected_skill":"summarize_filing","requires_confirmation":false},
+  {"family":"selection","id":"218_select_transcript_analysis","query":"Run transcript analysis","expected_skill":"transcript_analysis","requires_confirmation":false},
+  {"family":"selection","id":"219_select_portfolio_one_pager","query":"Create a portfolio one pager","expected_skill":"portfolio_one_pager","requires_confirmation":false},
+  {"family":"selection","id":"220_select_citation_audit","query":"Run citation audit","expected_skill":"citation_audit","requires_confirmation":false},
+  {"family":"selection","id":"221_select_export_workbook","query":"Run export workbook","expected_skill":"export_workbook","requires_confirmation":false}
+]

@@ -1,0 +1,16 @@
+{
+  "manifestVersion": "1",
+  "source": "Capital Market Authority",
+  "tier": "A",
+  "importOnly": true,
+  "listingUrl": "https://cma.gov.sa/en/AboutCMA/ResearchAndReports/opendata/Pages/default.aspx",
+  "workbooks": [
+    {
+      "title": "Statistical Bulletin 2 — Equities",
+      "maxBytes": 10485760,
+      "recipes": [
+        { "seriesId": "cma:bulletin2:net_income", "sheet": "صافي الدخل - تاسي", "labelColumn": 0, "valueKind": "amount", "unit": "SAR", "scale": 6 }
+      ]
+    }
+  ]
+}

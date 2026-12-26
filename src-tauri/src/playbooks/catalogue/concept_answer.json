@@ -1,0 +1,6 @@
+{
+  "id": "concept_answer",
+  "title": { "en": "Answer from Saudi data", "ar": "إجابة من البيانات السعودية" },
+  "kind": "concept_answer",
+  "minFollowUps": 2
+}

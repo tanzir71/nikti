@@ -1,0 +1,8 @@
+{
+  "family": "grounding",
+  "id": "004_inline_table_rejected",
+  "query": "Summarize Alpha revenue without a table.",
+  "offered": [{"id":"E1","kind":"fact","label":"Alpha · revenue · FY2024","summary":"Alpha · revenue · FY{V2} · {V1}","values":{"V1":"125 SAR","V2":"2024"},"seriesKey":{"entityId":"alpha","entityName":"Alpha","metric":"revenue","period":"FY2024","periodOrdinal":32399,"unit":"SAR"},"citation":null,"sourceKind":"local_document","asOf":"2026-08-11T00:00:00Z","confidence":1.0,"usedBy":[]}],
+  "candidate": {"claims":[{"text":"Revenue | {V1}","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+  "expected": {"accepted":0,"rejected":1,"cited":["E1"],"reasons":["claim attempted inline table syntax"],"liveMinAccepted":1,"liveMaxAccepted":1}
+}

@@ -1,0 +1,61 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+
+      - name: Install Linux WebView prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check generated contracts
+        shell: bash
+        run: |
+          pnpm gen:types
+          git diff --exit-code -- packages/contracts/src
+
+      - name: Build desktop WebView
+        run: pnpm build
+
+      - name: Test desktop WebView
+        run: pnpm test
+
+      - name: Test Rust core
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Generate renderer outputs for artifact scanning
+        run: cargo test --manifest-path src-tauri/Cargo.toml --test generated_artifacts --locked
+
+      - name: Build native application
+        run: pnpm tauri build --debug --no-bundle

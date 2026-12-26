@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "110_going_concern_battery",
+  "skillId": "going_concern_screen",
+  "query": "Screen Alpha net income operating cash flow equity current assets and current liabilities for FY2024",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

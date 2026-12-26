@@ -1,0 +1,52 @@
+[
+  {
+    "family":"skill","id":"112_table_extraction_geometry","skillId":"table_extraction",
+    "query":"Extract attached table geometry","fixture":"advanced_financials",
+    "expected":{"minRows":6,"gapKeys":[],"assumptionsBlank":false,"cellValues":["Metric","FY2024","Revenue","125"],"minProvenance":6}
+  },
+  {
+    "family":"skill","id":"113_normalize_controlled_accounts","skillId":"normalize_statements",
+    "query":"Normalize all reported statement lines","fixture":"advanced_financials",
+    "expected":{"minRows":30,"gapKeys":[],"assumptionsBlank":false,"cellValues":["accounts_receivable","mapped"],"minProvenance":30}
+  },
+  {
+    "family":"skill","id":"114_reconcile_disagreement","skillId":"reconcile_sources",
+    "query":"Reconcile persisted source observations","fixture":"advanced_financials",
+    "expected":{"minRows":1,"gapKeys":[],"assumptionsBlank":false,"cellValues":["disagree","1"],"minProvenance":2}
+  },
+  {
+    "family":"skill","id":"115_segment_contribution","skillId":"segment_analysis",
+    "query":"Analyze explicitly reported segments","fixture":"advanced_financials",
+    "expected":{"minRows":4,"gapKeys":[],"assumptionsBlank":false,"cellValues":["Retail","Wholesale","0.56"],"chartKinds":["donut"],"minProvenance":4}
+  },
+  {
+    "family":"skill","id":"116_sensitivity_exact_grid","skillId":"sensitivity_table",
+    "query":"base=100; rows=-10%,0%,10%; columns=-5%,0%,5%; operation=multiplicative","fixture":"advanced_financials",
+    "expected":{"minRows":9,"gapKeys":[],"assumptionsBlank":false,"cellValues":["85.5","115.5"],"minProvenance":0}
+  },
+  {
+    "family":"skill","id":"117_covenant_latest_exact_fact","skillId":"covenant_monitor",
+    "query":"revenue >= 120","fixture":"advanced_financials",
+    "expected":{"minRows":1,"gapKeys":[],"assumptionsBlank":false,"cellValues":["compliant","5"],"minProvenance":30}
+  },
+  {
+    "family":"skill","id":"118_filing_section_packet","skillId":"summarize_filing",
+    "query":"Summarize the attached filing by section","fixture":"advanced_financials",
+    "expected":{"minRows":1,"gapKeys":[],"assumptionsBlank":false,"cellValues":["Results"],"minProvenance":1}
+  },
+  {
+    "family":"skill","id":"119_transcript_verbatim_offsets","skillId":"transcript_analysis",
+    "query":"Analyze speaker turns in the attached transcript","fixture":"advanced_financials",
+    "expected":{"minRows":2,"gapKeys":[],"assumptionsBlank":false,"cellValues":["CEO","CFO","Revenue reached 125 in FY2024."],"minProvenance":2}
+  },
+  {
+    "family":"skill","id":"120_portfolio_weights_reconcile","skillId":"portfolio_one_pager",
+    "query":"Create a reconciled portfolio one-pager","fixture":"advanced_financials",
+    "expected":{"minRows":2,"gapKeys":[],"assumptionsBlank":false,"cellValues":["0.6","0.4"],"chartKinds":["bar"],"minProvenance":2}
+  },
+  {
+    "family":"skill","id":"121_portfolio_weights_hard_error","skillId":"portfolio_one_pager",
+    "query":"Create a reconciled portfolio one-pager","fixture":"portfolio_non_closing",
+    "expected":{"minRows":0,"gapKeys":[],"assumptionsBlank":false,"errorContains":"portfolio weights do not reconcile","minProvenance":0}
+  }
+]

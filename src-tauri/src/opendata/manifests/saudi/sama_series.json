@@ -1,0 +1,7 @@
+{
+  "manifestVersion": "1",
+  "source": "Saudi Central Bank (SAMA)",
+  "endpoint": "https://www.sama.gov.sa/_layouts/15/SAMA.Internet.WCM/WebMethods.aspx/GetStatistcalById",
+  "series": [],
+  "developerTask": "Generate and verify table IDs in SAMA's Open Data Portal before enabling this P1 connector."
+}

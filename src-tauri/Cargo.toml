@@ -1,0 +1,79 @@
+[package]
+name = "nikti"
+version = "0.1.0"
+description = "Nikti portfolio surveillance and evidence workbench"
+authors = ["Tanzir <tanzir71@users.noreply.github.com>"]
+edition = "2024"
+rust-version = "1.97"
+
+[lib]
+name = "nikti_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5.6", features = [] }
+
+[dependencies]
+calamine = "0.36.1"
+csv = "1.4.0"
+encoding_rs = "0.8.35"
+chrono = { version = "0.4.45", features = ["serde"] }
+docx-rs = "0.4.22"
+hex = "0.4.3"
+hypher = "0.1.7"
+futures-util = "0.3.32"
+hayro = "0.7.1"
+lopdf = { version = "0.44.0", default-features = false }
+petgraph = { version = "0.8.3", features = ["serde-1"] }
+png = "0.18.1"
+# Must use the same lopdf Document type as the accessibility tree renderer.
+printpdf = "=0.12.5"
+regex = "1.13.1"
+quick-xml = "0.41.0"
+reqwest = { version = "0.13.4", default-features = false, features = ["form", "json", "rustls", "stream"] }
+rusqlite = { version = "0.40.1", features = ["backup", "bundled", "collation", "functions"] }
+rust_decimal = { version = "1.42.1", features = ["serde-with-str"] }
+rustybuzz = "0.20.1"
+rust_xlsxwriter = "0.96.0"
+schemars = { version = "1.2.2", features = ["chrono04", "uuid1"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["arbitrary_precision", "raw_value"] }
+sha2 = "0.11.0"
+sqlite-vec = "=0.1.7-alpha.10"
+tauri = { version = "2.11.5", features = [] }
+tauri-plugin-dialog = "2.7.2"
+tauri-plugin-fs = "2.5.1"
+tauri-plugin-notification = "2.3.3"
+tauri-plugin-opener = "2.5.4"
+tauri-plugin-single-instance = "2.4.3"
+tauri-plugin-window-state = "2.4.1"
+thiserror = "2.0.19"
+ttf-parser = "0.25.1"
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7.18"
+ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "uuid-impl"] }
+unicode-bidi = "0.3.18"
+subsetter = "0.2.6"
+url = "2.5.8"
+uuid = { version = "1.24.0", features = ["serde", "v4", "v5"] }
+zerocopy = "0.8.27"
+zip = { version = "4.6.1", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Foundation", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_System_WinRT"] }
+
+[dev-dependencies]
+base64 = "0.22.1"
+bytes = "1.12.1"
+http-body-util = "0.1.4"
+hyper = { version = "1.11.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1.20", features = ["tokio"] }
+pretty_assertions = "1.4.1"
+tempfile = "3.23.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

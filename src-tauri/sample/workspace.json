@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "companies": [
+    {
+      "id": "sample-meridian-materials",
+      "name": "Example Meridian Materials",
+      "nameAr": "مواد ميريديان التجريبية",
+      "sector": "Materials",
+      "symbol": "SAMPLE-MER",
+      "cr": "1010999001",
+      "facts": {
+        "FY2022": { "revenue": "412000000", "total_assets": "690000000", "total_liabilities": "281000000", "net_income": "33000000", "operating_cash_flow": "28700000", "cash": "76000000", "debt": "119000000" },
+        "FY2023": { "revenue": "469000000", "total_assets": "748000000", "total_liabilities": "309000000", "net_income": "38200000", "operating_cash_flow": "35100000", "cash": "82000000", "debt": "126000000" },
+        "FY2024": { "revenue": "521000000", "total_assets": "811000000", "total_liabilities": "342000000", "net_income": "42100000", "operating_cash_flow": "39700000", "cash": "91000000", "debt": "134000000" }
+      }
+    },
+    {
+      "id": "sample-horizon-logistics",
+      "name": "Example Horizon Logistics",
+      "nameAr": "آفاق للخدمات اللوجستية التجريبية",
+      "sector": "Transportation",
+      "symbol": "SAMPLE-HOR",
+      "cr": "1010999002",
+      "facts": {
+        "FY2022": { "revenue": "288000000", "total_assets": "503000000", "total_liabilities": "231000000", "net_income": "21400000", "operating_cash_flow": "18500000", "cash": "44000000", "debt": "151000000" },
+        "FY2023": { "revenue": "315000000", "total_assets": "558000000", "total_liabilities": "274000000", "net_income": "22900000", "operating_cash_flow": "20100000", "cash": "47000000", "debt": "173000000" },
+        "FY2024": { "revenue": "352000000", "total_assets": "619000000", "total_liabilities": "327000000", "net_income": "19800000", "operating_cash_flow": "14400000", "cash": "51000000", "debt": "211000000" }
+      }
+    },
+    {
+      "id": "sample-cedar-retail",
+      "name": "Example Cedar Retail",
+      "nameAr": "أرز للتجزئة التجريبية",
+      "sector": "Consumer",
+      "symbol": "SAMPLE-CED",
+      "cr": "1010999003",
+      "facts": {
+        "FY2022": { "total_assets": "381000000", "total_liabilities": "164000000", "net_income": "17600000", "operating_cash_flow": "15300000", "cash": "39000000", "debt": "72000000" },
+        "FY2023": { "revenue": "247000000", "total_assets": "409000000", "total_liabilities": "181000000", "net_income": "19100000", "operating_cash_flow": "17000000", "cash": "41000000", "debt": "79000000" },
+        "FY2024": { "revenue": "279000000", "total_assets": "452000000", "total_liabilities": "213000000", "net_income": "16700000", "operating_cash_flow": "12100000", "cash": "37000000", "debt": "103000000" }
+      }
+    }
+  ],
+  "edges": [
+    ["sample-meridian-materials", "sample-horizon-logistics", "customer"],
+    ["sample-horizon-logistics", "sample-meridian-materials", "supplier"],
+    ["sample-meridian-materials", "sample-cedar-retail", "related_party"],
+    ["sample-cedar-retail", "sample-meridian-materials", "customer"],
+    ["sample-horizon-logistics", "sample-cedar-retail", "logistics_provider"],
+    ["sample-cedar-retail", "sample-horizon-logistics", "service_provider"],
+    ["sample-meridian-materials", "sample-horizon-logistics", "common_director"],
+    ["sample-horizon-logistics", "sample-cedar-retail", "common_owner"],
+    ["sample-cedar-retail", "sample-meridian-materials", "affiliate"],
+    ["sample-meridian-materials", "sample-cedar-retail", "guarantor"],
+    ["sample-horizon-logistics", "sample-meridian-materials", "borrower"],
+    ["sample-cedar-retail", "sample-horizon-logistics", "lessor"]
+  ]
+}

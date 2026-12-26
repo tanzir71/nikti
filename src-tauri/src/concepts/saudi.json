@@ -1,0 +1,343 @@
+[
+  {
+    "id": "cpi_index", "labelEn": "Consumer price index", "labelAr": "الرقم القياسي لأسعار المستهلك", "chipEn": "CPI index", "chipAr": "مؤشر الأسعار", "domain": "prices",
+    "synonymsEn": ["consumer price index", "CPI index", "CPI level"], "synonymsAr": ["الرقم القياسي لاسعار المستهلك", "مؤشر اسعار المستهلك"],
+    "series": ["nsdp:CPI_Saudi_Arabia:PCPI_IX:M", "datasaudi:gastat_inflation:Inflation:main_division=1"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "inflation_cpi", "labelEn": "CPI inflation", "labelAr": "تضخم أسعار المستهلك", "chipEn": "CPI inflation", "chipAr": "التضخم", "domain": "prices",
+    "synonymsEn": ["inflation", "CPI", "consumer prices", "cost of living", "prices"], "synonymsAr": ["التضخم", "الرقم القياسي لاسعار المستهلك", "غلاء المعيشة", "الاسعار"],
+    "series": ["datasaudi:gastat_inflation:Inflation rate:main_division=1", "nsdp:CPI_Saudi_Arabia:PCPI_IX:M"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13,
+    "related": ["wpi", "repo_rate"]
+  },
+  {
+    "id": "wpi", "labelEn": "Wholesale price index", "labelAr": "الرقم القياسي لاسعار الجملة", "chipEn": "Wholesale prices", "chipAr": "اسعار الجملة", "domain": "prices",
+    "synonymsEn": ["wholesale prices", "WPI", "prices"], "synonymsAr": ["اسعار الجملة", "الرقم القياسي لاسعار الجملة", "الاسعار"],
+    "series": ["nsdp:PPI_Saudi_Arabia:PWPI_IX:M"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "ppi", "labelEn": "Producer price index", "labelAr": "الرقم القياسي لأسعار المنتجين", "chipEn": "Producer prices", "chipAr": "أسعار المنتجين", "domain": "prices",
+    "synonymsEn": ["producer prices", "producer price index", "PPI", "prices"], "synonymsAr": ["اسعار المنتجين", "مؤشر اسعار المنتجين", "الاسعار"],
+    "series": ["datasaudi:producer_price_index_monthly:Producer Price Index Growth Rate (YoY):economic_activity=25", "datasaudi:producer_price_index_monthly:Producer Price Index:economic_activity=25"], "headline": "level", "defaultWindow": 36, "minPeriods": 13, "related": ["wpi", "inflation_cpi"]
+  },
+  {
+    "id": "real_estate_prices", "labelEn": "Real estate prices", "labelAr": "أسعار العقارات", "chipEn": "Real estate prices", "chipAr": "أسعار العقارات", "domain": "prices",
+    "synonymsEn": ["real estate prices", "property prices", "house prices", "prices"], "synonymsAr": ["اسعار العقارات", "اسعار المساكن", "الاسعار"],
+    "series": ["datasaudi:gastat_real_estate:Growth:nation=sau", "datasaudi:gastat_real_estate:Price Index:nation=sau"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "gdp_real_growth", "labelEn": "Real GDP growth", "labelAr": "نمو الناتج المحلي الحقيقي", "chipEn": "Real GDP growth", "chipAr": "نمو الناتج الحقيقي", "domain": "activity",
+    "synonymsEn": ["GDP growth", "real GDP growth", "economic growth"], "synonymsAr": ["نمو الناتج", "نمو الناتج المحلي الحقيقي", "النمو الاقتصادي"],
+    "series": ["nsdp:NAG_Saudi_Arabia:NGDP_PA_R_XDC:Q"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["non_oil_gdp_growth"]
+  },
+  {
+    "id": "non_oil_gdp_growth", "labelEn": "Non-oil GDP growth", "labelAr": "نمو الناتج غير النفطي", "chipEn": "Non-oil growth", "chipAr": "النمو غير النفطي", "domain": "activity",
+    "synonymsEn": ["non-oil growth", "non oil growth", "non-oil economy"], "synonymsAr": ["النمو غير النفطي", "الانشطة غير النفطية"],
+    "series": ["datasaudi:gastat_gdp_by_main_activities_quarterly:Real GDP Growth Rate (YoY):activity=2"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["gdp_real_growth", "oil_gdp_growth"]
+  },
+  {
+    "id": "oil_gdp_growth", "labelEn": "Oil GDP growth", "labelAr": "نمو الناتج النفطي", "chipEn": "Oil GDP growth", "chipAr": "النمو النفطي", "domain": "activity",
+    "synonymsEn": ["oil GDP growth", "oil growth", "oil activities growth"], "synonymsAr": ["النمو النفطي", "نمو الانشطة النفطية"],
+    "series": ["datasaudi:gastat_gdp_by_main_activities_quarterly:Real GDP Growth Rate (YoY):activity=1"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["non_oil_gdp_growth"]
+  },
+  {
+    "id": "unemployment_total", "labelEn": "Unemployment rate", "labelAr": "معدل البطالة", "chipEn": "Unemployment", "chipAr": "البطالة", "domain": "labour",
+    "synonymsEn": ["unemployment", "jobless rate"], "synonymsAr": ["البطالة", "معدل البطالة"],
+    "series": ["nsdp:UEM_Saudi_Arabia:LUR_Y_GE15_PT:Q", "datasaudi:gastat_rate_gender_nationality_kingdom:Unemployment Rate:nationality=3,sex=3"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["unemployment_saudis", "employment_ratio"]
+  },
+  {
+    "id": "employment_ratio", "labelEn": "Employment-to-population ratio", "labelAr": "نسبة العاملين الى السكان", "chipEn": "Employment ratio", "chipAr": "نسبة العاملين", "domain": "labour",
+    "synonymsEn": ["employment ratio", "employment-to-population"], "synonymsAr": ["نسبة العاملين", "نسبة العمالة الى السكان"],
+    "series": ["nsdp:EMP_Saudi_Arabia:LE_PLP_RATE:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["unemployment_total"]
+  },
+  {
+    "id": "repo_rate", "labelEn": "Repo rate", "labelAr": "معدل الريبو", "chipEn": "Repo rate", "chipAr": "الريبو", "domain": "money_rates",
+    "synonymsEn": ["repo", "repo rate", "policy rate", "SAMA rate", "interest rate", "rates"], "synonymsAr": ["الريبو", "معدل اتفاقيات اعادة الشراء", "سعر الفائدة", "فائدة ساما", "الفائدة"],
+    "series": ["nsdp:Interest Rates:FIRA_PA:M", "datasaudi:sama_interest_rates_month:Repo Rate"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["reverse_repo_rate", "saibor", "inflation_cpi"]
+  },
+  {
+    "id": "reverse_repo_rate", "labelEn": "Reverse repo rate", "labelAr": "الريبو العكسي", "chipEn": "Reverse repo", "chipAr": "الريبو العكسي", "domain": "money_rates",
+    "synonymsEn": ["reverse repo", "reverse repo rate", "rates"], "synonymsAr": ["الريبو العكسي", "الفائدة"],
+    "series": ["nsdp:Interest Rates:FPOLM_PA:M", "datasaudi:sama_interest_rates_month:Reverse Repo Rate"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["repo_rate", "saibor"]
+  },
+  {
+    "id": "saibor", "labelEn": "3-month SAIBOR", "labelAr": "سايبور 3 اشهر", "chipEn": "3M SAIBOR", "chipAr": "سايبور 3 اشهر", "domain": "money_rates",
+    "synonymsEn": ["SAIBOR", "interbank rate", "rates"], "synonymsAr": ["سايبور", "سعر الفائدة بين البنوك", "الفائدة"],
+    "series": ["datasaudi:sama_interest_rates_month:Saudi Interbank Offered Rates"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["repo_rate"]
+  },
+  {
+    "id": "money_supply", "labelEn": "Money supply (M3)", "labelAr": "عرض النقود", "chipEn": "Money supply", "chipAr": "عرض النقود", "domain": "banking",
+    "synonymsEn": ["money supply", "M3"], "synonymsAr": ["عرض النقود", "ن3"],
+    "series": ["nsdp:Depository Corporations Survey:SAU_DCS_FM3_XDC:M", "datasaudi:sama_money_supply_month:Growth Rate", "datasaudi:sama_money_supply_month:Million SAR"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["bank_credit"]
+  },
+  {
+    "id": "reserve_assets", "labelEn": "Reserve assets", "labelAr": "الاصول الاحتياطية", "chipEn": "Reserve assets", "chipAr": "الاصول الاحتياطية", "domain": "banking",
+    "synonymsEn": ["reserve assets", "foreign reserves"], "synonymsAr": ["الاصول الاحتياطية", "الاحتياطيات الاجنبية"],
+    "series": ["nsdp:Official Reserve Assets:RAFA_XDC:M"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["money_supply"]
+  },
+  {
+    "id": "bank_npl", "labelEn": "Bank NPL ratio", "labelAr": "نسبة القروض المتعثرة", "chipEn": "Bank NPL", "chipAr": "القروض المتعثرة", "domain": "banking",
+    "synonymsEn": ["NPL", "non-performing loans", "bad loans"], "synonymsAr": ["القروض المتعثرة", "الديون المتعثرة"],
+    "series": ["nsdp:financial soundness indicators:FSANL_PT:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["bank_capital_adequacy"]
+  },
+  {
+    "id": "gov_revenue", "labelEn": "Government revenue", "labelAr": "الايرادات الحكومية", "chipEn": "Gov revenue", "chipAr": "الايرادات الحكومية", "domain": "fiscal",
+    "synonymsEn": ["government revenue", "government revenues", "fiscal revenue"], "synonymsAr": ["الايرادات الحكومية", "ايرادات الحكومة"],
+    "series": ["nsdp:CGO_Saudi_Arabia:GR_G14_BCG_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_expenditure", "fiscal_balance"]
+  },
+  {
+    "id": "gov_expenditure", "labelEn": "Government spending", "labelAr": "المصروفات الحكومية", "chipEn": "Gov spending", "chipAr": "المصروفات الحكومية", "domain": "fiscal",
+    "synonymsEn": ["government spending", "government expenditure", "government expenses"], "synonymsAr": ["المصروفات الحكومية", "الانفاق الحكومي"],
+    "series": ["nsdp:CGO_Saudi_Arabia:GE_G14_BCG_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_revenue", "fiscal_balance"]
+  },
+  {
+    "id": "fiscal_balance", "labelEn": "Fiscal balance", "labelAr": "رصيد الميزانية", "chipEn": "Fiscal balance", "chipAr": "رصيد الميزانية", "domain": "fiscal",
+    "synonymsEn": ["budget deficit", "budget surplus", "fiscal balance", "government budget"], "synonymsAr": ["عجز الميزانية", "فائض الميزانية", "الرصيد المالي", "الميزانية الحكومية"],
+    "series": ["nsdp:CGO_Saudi_Arabia:GXOB_G14_BCG_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_revenue", "gov_debt_total"]
+  },
+  {
+    "id": "gov_debt_total", "labelEn": "Government debt", "labelAr": "الدين العام", "chipEn": "Government debt", "chipAr": "الدين العام", "domain": "fiscal",
+    "synonymsEn": ["government debt", "public debt", "sovereign debt"], "synonymsAr": ["الدين العام", "دين الحكومة"],
+    "series": ["derived:gov_debt_total", "nsdp:CGD_Saudi_Arabia:SAU_CGD_TDD_XDC:Q", "nsdp:CGD_Saudi_Arabia:SAU_CGD_TDF_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_debt_split", "fiscal_balance"]
+  },
+  {
+    "id": "trade_balance", "labelEn": "Trade balance", "labelAr": "الميزان التجاري", "chipEn": "Trade balance", "chipAr": "الميزان التجاري", "domain": "external",
+    "synonymsEn": ["trade balance", "trade surplus", "trade deficit"], "synonymsAr": ["الميزان التجاري", "فائض التجارة", "عجز التجارة"],
+    "series": ["nsdp:MET_Saudi_Arabia:TB_XDC:M", "datasaudi:gastat_trade_balance:Trade Balance"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["imports"]
+  },
+  {
+    "id": "trade_balance_usd", "labelEn": "Trade balance in US dollars", "labelAr": "الميزان التجاري بالدولار", "chipEn": "Trade balance USD", "chipAr": "الميزان بالدولار", "domain": "external",
+    "synonymsEn": ["trade balance in dollars", "trade balance USD"], "synonymsAr": ["الميزان التجاري بالدولار"],
+    "series": ["nsdp:MET_Saudi_Arabia_USD:TB_XDC:M"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["trade_balance"]
+  },
+  {
+    "id": "pos_spending", "labelEn": "Card spending (POS)", "labelAr": "الانفاق عبر نقاط البيع", "chipEn": "Card spending", "chipAr": "نقاط البيع", "domain": "consumption",
+    "synonymsEn": ["card spending", "POS", "mada", "consumer spending"], "synonymsAr": ["نقاط البيع", "مدى", "الانفاق الاستهلاكي", "الانفاق عبر نقاط البيع"],
+    "series": ["datasaudi:sama_pos_transactions_mada:Sales"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "industrial_production", "labelEn": "Industrial production", "labelAr": "الإنتاج الصناعي", "chipEn": "Industrial output", "chipAr": "الإنتاج الصناعي", "domain": "activity",
+    "synonymsEn": ["industrial production", "industrial output", "IPI"], "synonymsAr": ["الإنتاج الصناعي", "مؤشر الإنتاج الصناعي"],
+    "series": ["nsdp:IPI_Saudi_Arabia:AIP_IX:M"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["gdp_real_growth", "pmi"]
+  },
+  {
+    "id": "pmi", "labelEn": "Purchasing managers' index", "labelAr": "مؤشر مديري المشتريات", "chipEn": "PMI", "chipAr": "مديري المشتريات", "domain": "activity",
+    "synonymsEn": ["PMI", "purchasing managers index", "business activity"], "synonymsAr": ["مؤشر مديري المشتريات", "مديري المشتريات"],
+    "series": ["datasaudi:pmi:Purchasing Manager Index"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["non_oil_gdp_growth", "industrial_production"]
+  },
+  {
+    "id": "unemployment_saudis", "labelEn": "Saudi unemployment", "labelAr": "بطالة السعوديين", "chipEn": "Saudi unemployment", "chipAr": "بطالة السعوديين", "domain": "labour",
+    "synonymsEn": ["Saudi unemployment", "Saudi jobless rate", "unemployment among Saudis"], "synonymsAr": ["بطالة السعوديين", "معدل بطالة السعوديين"],
+    "series": ["datasaudi:gastat_rate_gender_nationality_kingdom:Unemployment Rate:nationality=1,sex=3"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["unemployment_total", "participation"]
+  },
+  {
+    "id": "bank_credit", "labelEn": "Bank credit", "labelAr": "الائتمان المصرفي", "chipEn": "Bank credit", "chipAr": "الائتمان المصرفي", "domain": "banking",
+    "synonymsEn": ["bank credit", "bank lending", "private credit"], "synonymsAr": ["الائتمان المصرفي", "الإقراض المصرفي", "التمويل المصرفي"],
+    "series": ["datasaudi:sama_bank_credit_month:Million SAR:isic4=18"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["money_supply", "bank_deposits"]
+  },
+  {
+    "id": "tasi", "labelEn": "TASI market index", "labelAr": "المؤشر العام تاسي", "chipEn": "TASI", "chipAr": "تاسي", "domain": "markets",
+    "synonymsEn": ["TASI", "Tadawul index", "Saudi market index", "market index"], "synonymsAr": ["تاسي", "المؤشر العام", "مؤشر السوق", "مؤشر تداول"],
+    "series": ["datasaudi:tadawul_indicators:Value:indicator=1"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["tasi_valuation", "tasi_sector_index"]
+  },
+  {
+    "id": "inflation_by_region", "labelEn": "Inflation by region", "labelAr": "التضخم حسب المنطقة", "chipEn": "Regional inflation", "chipAr": "التضخم حسب المنطقة", "domain": "prices",
+    "synonymsEn": ["regional inflation", "inflation by region", "inflation by province"], "synonymsAr": ["التضخم حسب المنطقة", "التضخم حسب المناطق"],
+    "series": ["datasaudi:gastat_inflation_province_yoy:Inflation Rate"], "headline": "level", "defaultWindow": 36, "minPeriods": 13, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "construction_costs", "labelEn": "Construction costs", "labelAr": "تكاليف البناء", "chipEn": "Construction costs", "chipAr": "تكاليف البناء", "domain": "prices",
+    "synonymsEn": ["construction costs", "building cost index"], "synonymsAr": ["تكاليف البناء", "مؤشر تكاليف التشييد"],
+    "series": ["datasaudi:construction_cost_index_by_sector:Construction Cost Index"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["real_estate_prices"]
+  },
+  {
+    "id": "gdp_nominal", "labelEn": "Nominal GDP", "labelAr": "الناتج المحلي الاسمي", "chipEn": "Nominal GDP", "chipAr": "الناتج الاسمي", "domain": "activity",
+    "synonymsEn": ["nominal GDP", "GDP at current prices"], "synonymsAr": ["الناتج المحلي الاسمي", "الناتج بالأسعار الجارية"],
+    "series": ["nsdp:NAG_Saudi_Arabia:NGDP_PA_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["gdp_real_growth"]
+  },
+  {
+    "id": "gva_by_activity", "labelEn": "Output by activity", "labelAr": "القيمة المضافة حسب النشاط", "chipEn": "Output by activity", "chipAr": "الناتج حسب النشاط", "domain": "activity",
+    "synonymsEn": ["GVA by activity", "output by activity", "sector output"], "synonymsAr": ["القيمة المضافة حسب النشاط", "الناتج حسب النشاط"],
+    "series": ["nsdp:NAG_Saudi_Arabia:NGDPVA_R_ISIC4_C_XDC:Q"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["gdp_real_growth"]
+  },
+  {
+    "id": "gdp_expenditure", "labelEn": "GDP by expenditure", "labelAr": "الناتج حسب الإنفاق", "chipEn": "GDP expenditure", "chipAr": "الناتج والإنفاق", "domain": "activity",
+    "synonymsEn": ["GDP by expenditure", "expenditure GDP"], "synonymsAr": ["الناتج حسب الإنفاق", "مكونات الإنفاق"],
+    "series": ["datasaudi:gastat_gdp_by_expenditure_components_quarterly:Real GDP Growth Rate (YoY)"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["gdp_real_growth"]
+  },
+  {
+    "id": "business_confidence", "labelEn": "Business confidence", "labelAr": "ثقة الأعمال", "chipEn": "Business confidence", "chipAr": "ثقة الأعمال", "domain": "business",
+    "synonymsEn": ["business confidence", "business sentiment"], "synonymsAr": ["ثقة الأعمال", "معنويات الأعمال"],
+    "series": ["datasaudi:business_confidence_index_monthly:Business Confidence Index"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["pmi"]
+  },
+  {
+    "id": "consumer_confidence", "labelEn": "Consumer confidence", "labelAr": "ثقة المستهلك", "chipEn": "Consumer confidence", "chipAr": "ثقة المستهلك", "domain": "consumption",
+    "synonymsEn": ["consumer confidence", "consumer sentiment"], "synonymsAr": ["ثقة المستهلك", "معنويات المستهلك"],
+    "series": ["datasaudi:consumer_confidence_index:Consumer Confidence Index"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["pos_spending"]
+  },
+  {
+    "id": "building_permits", "labelEn": "Building permits", "labelAr": "رخص البناء", "chipEn": "Building permits", "chipAr": "رخص البناء", "domain": "business",
+    "synonymsEn": ["building permits", "construction permits"], "synonymsAr": ["رخص البناء", "تصاريح البناء"],
+    "series": ["datasaudi:building_permits:Number of Permits"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["construction_costs", "real_estate_prices"]
+  },
+  {
+    "id": "oil_production", "labelEn": "Crude oil production", "labelAr": "إنتاج النفط الخام", "chipEn": "Oil production", "chipAr": "إنتاج النفط", "domain": "activity",
+    "synonymsEn": ["oil production", "crude oil production"], "synonymsAr": ["إنتاج النفط", "إنتاج النفط الخام"],
+    "series": ["datasaudi:sama_crude_oil_production:Crude Oil Production"], "headline": "level", "defaultWindow": 10, "minPeriods": 2, "related": ["oil_prices", "oil_gdp_growth"]
+  },
+  {
+    "id": "oil_prices", "labelEn": "Oil prices", "labelAr": "أسعار النفط", "chipEn": "Oil prices", "chipAr": "أسعار النفط", "domain": "prices",
+    "synonymsEn": ["oil price", "oil prices", "crude price"], "synonymsAr": ["سعر النفط", "أسعار النفط", "سعر الخام"],
+    "series": ["datasaudi:sama_oil_prices:Price"], "headline": "level", "defaultWindow": 10, "minPeriods": 2, "related": ["oil_production"]
+  },
+  {
+    "id": "participation", "labelEn": "Labour force participation", "labelAr": "المشاركة في القوى العاملة", "chipEn": "Labour participation", "chipAr": "المشاركة العمالية", "domain": "labour",
+    "synonymsEn": ["labour force participation", "participation rate"], "synonymsAr": ["المشاركة في القوى العاملة", "معدل المشاركة"],
+    "series": ["datasaudi:gastat_participation_rate_sex_nationality_kingdom:Participation Rate"], "headline": "level", "defaultWindow": 12, "minPeriods": 5, "related": ["unemployment_saudis"]
+  },
+  {
+    "id": "avg_wages", "labelEn": "Average wages", "labelAr": "متوسط الأجور", "chipEn": "Average wages", "chipAr": "متوسط الأجور", "domain": "labour",
+    "synonymsEn": ["average wages", "average salary", "wage growth"], "synonymsAr": ["متوسط الأجور", "متوسط الرواتب", "نمو الأجور"],
+    "series": ["nsdp:WOE_Saudi_Arabia:LEW_AVG_Y_GE15_XDC:Q"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["inflation_cpi"]
+  },
+  {
+    "id": "insured_workers", "labelEn": "Social insurance participants", "labelAr": "المشتركون في التأمينات", "chipEn": "Insured workers", "chipAr": "مشتركو التأمينات", "domain": "labour",
+    "synonymsEn": ["insured workers", "social insurance participants"], "synonymsAr": ["المشتركون في التأمينات", "العاملون المؤمن عليهم"],
+    "series": ["datasaudi:gastat_participants_economic_activity:Number of Participants"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["employment_ratio"]
+  },
+  {
+    "id": "tbill_yields", "labelEn": "SAMA bill yields", "labelAr": "عوائد أذونات ساما", "chipEn": "SAMA bill yields", "chipAr": "عوائد أذونات ساما", "domain": "money_rates",
+    "synonymsEn": ["SAMA bill yields", "treasury bill yields", "T-bill rate"], "synonymsAr": ["عوائد أذونات ساما", "عائد الأذون"],
+    "series": ["nsdp:Interest Rates:FITB_13W_PA:M"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["repo_rate", "saibor"]
+  },
+  {
+    "id": "bank_deposits", "labelEn": "Bank deposits", "labelAr": "الودائع المصرفية", "chipEn": "Bank deposits", "chipAr": "الودائع المصرفية", "domain": "banking",
+    "synonymsEn": ["bank deposits", "customer deposits"], "synonymsAr": ["الودائع المصرفية", "ودائع العملاء"],
+    "series": ["datasaudi:sama_bank_deposits_month:Million SAR"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["bank_credit", "money_supply"]
+  },
+  {
+    "id": "sar_usd", "labelEn": "Riyal per US dollar", "labelAr": "سعر صرف الريال", "chipEn": "SAR/USD", "chipAr": "الريال والدولار", "domain": "money_rates",
+    "synonymsEn": ["SAR USD", "riyal dollar exchange rate", "riyals per dollar"], "synonymsAr": ["سعر صرف الريال", "الريال مقابل الدولار"],
+    "series": ["nsdp:Exchange Rates:ENDA_XDC_USD_RATE:M"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["reserve_assets"]
+  },
+  {
+    "id": "bank_capital_adequacy", "labelEn": "Bank capital adequacy", "labelAr": "كفاية رأس المال", "chipEn": "Capital adequacy", "chipAr": "كفاية رأس المال", "domain": "banking",
+    "synonymsEn": ["capital adequacy", "bank capital ratio", "CAR"], "synonymsAr": ["كفاية رأس المال", "نسبة رأس مال البنوك"],
+    "series": ["nsdp:financial soundness indicators:FSKRTC_PT:Q", "nsdp:financial soundness indicators:FSKRC_PT:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["bank_npl"]
+  },
+  {
+    "id": "bank_profitability", "labelEn": "Bank profitability", "labelAr": "ربحية البنوك", "chipEn": "Bank profitability", "chipAr": "ربحية البنوك", "domain": "banking",
+    "synonymsEn": ["bank profitability", "bank ROE", "bank ROA"], "synonymsAr": ["ربحية البنوك", "العائد على حقوق البنوك"],
+    "series": ["nsdp:financial soundness indicators:FSERE_PT:Q", "nsdp:financial soundness indicators:FSERA_PT:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["bank_npl"]
+  },
+  {
+    "id": "bank_liquidity", "labelEn": "Bank liquidity", "labelAr": "سيولة البنوك", "chipEn": "Bank liquidity", "chipAr": "سيولة البنوك", "domain": "banking",
+    "synonymsEn": ["bank liquidity", "liquid assets ratio"], "synonymsAr": ["سيولة البنوك", "نسبة الأصول السائلة"],
+    "series": ["nsdp:financial soundness indicators:FSLT_PT:Q", "nsdp:financial soundness indicators:FSLS_PT:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["bank_capital_adequacy"]
+  },
+  {
+    "id": "gov_financing", "labelEn": "Deficit financing", "labelAr": "تمويل العجز", "chipEn": "Deficit financing", "chipAr": "تمويل العجز", "domain": "fiscal",
+    "synonymsEn": ["deficit financing", "government financing"], "synonymsAr": ["تمويل العجز", "تمويل الحكومة"],
+    "series": ["nsdp:CGO_Saudi_Arabia:SAU_CGO_GFD_G14_BCG_XDC:Q", "nsdp:CGO_Saudi_Arabia:SAU_CGO_GFF_G14_BCG_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["fiscal_balance"]
+  },
+  {
+    "id": "gov_debt_split", "labelEn": "Government debt split", "labelAr": "الدين حسب العملة والأجل", "chipEn": "Debt composition", "chipAr": "تكوين الدين", "domain": "fiscal",
+    "synonymsEn": ["debt composition", "domestic foreign debt", "debt maturity"], "synonymsAr": ["تكوين الدين", "الدين المحلي والخارجي", "أجل الدين"],
+    "series": ["nsdp:CGD_Saudi_Arabia:SAU_CGD_TDD_XDC:Q", "nsdp:CGD_Saudi_Arabia:SAU_CGD_TDF_XDC:Q"], "headline": "share", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_debt_total"]
+  },
+  {
+    "id": "current_account", "labelEn": "Current account", "labelAr": "الحساب الجاري", "chipEn": "Current account", "chipAr": "الحساب الجاري", "domain": "external",
+    "synonymsEn": ["current account", "current account balance"], "synonymsAr": ["الحساب الجاري", "رصيد الحساب الجاري"],
+    "series": ["nsdp:Balance of Payments:BCA_BP6_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["trade_balance"]
+  },
+  {
+    "id": "exports_oil_nonoil", "labelEn": "Oil and non-oil exports", "labelAr": "الصادرات النفطية وغير النفطية", "chipEn": "Exports mix", "chipAr": "مزيج الصادرات", "domain": "external",
+    "synonymsEn": ["oil exports", "non-oil exports", "exports mix"], "synonymsAr": ["الصادرات النفطية", "الصادرات غير النفطية", "مزيج الصادرات"],
+    "series": ["nsdp:MET_Saudi_Arabia:TXGXO_FOB_XDC:M", "nsdp:MET_Saudi_Arabia:TXGO_FOB_XDC:M"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["trade_balance"]
+  },
+  {
+    "id": "imports", "labelEn": "Imports", "labelAr": "الواردات", "chipEn": "Imports", "chipAr": "الواردات", "domain": "external",
+    "synonymsEn": ["imports", "goods imports"], "synonymsAr": ["الواردات", "واردات السلع"],
+    "series": ["nsdp:MET_Saudi_Arabia:TMG_CIF_XDC:M", "datasaudi:gastat_trade_balance:Imports"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["trade_balance"]
+  },
+  {
+    "id": "fdi", "labelEn": "Foreign direct investment", "labelAr": "الاستثمار الأجنبي المباشر", "chipEn": "Foreign investment", "chipAr": "الاستثمار الأجنبي", "domain": "external",
+    "synonymsEn": ["FDI", "foreign direct investment", "foreign investment"], "synonymsAr": ["الاستثمار الأجنبي المباشر", "الاستثمار الأجنبي"],
+    "series": ["datasaudi:sama_fdi:Net Inflow"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["current_account"]
+  },
+  {
+    "id": "external_debt", "labelEn": "External debt", "labelAr": "الدين الخارجي", "chipEn": "External debt", "chipAr": "الدين الخارجي", "domain": "external",
+    "synonymsEn": ["external debt", "foreign debt"], "synonymsAr": ["الدين الخارجي", "الديون الخارجية"],
+    "series": ["nsdp:External Debt:D_BP6_XDC:Q"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_debt_total"]
+  },
+  {
+    "id": "remittances", "labelEn": "Workers' remittances", "labelAr": "تحويلات العاملين", "chipEn": "Remittances", "chipAr": "تحويلات العاملين", "domain": "external",
+    "synonymsEn": ["remittances", "workers remittances"], "synonymsAr": ["تحويلات العاملين", "تحويلات الوافدين"],
+    "series": ["datasaudi:sama_workers_remittances_quarter:Million SAR"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["current_account"]
+  },
+  {
+    "id": "tasi_sector_index", "labelEn": "Tadawul sector index", "labelAr": "مؤشر القطاع", "chipEn": "Sector index", "chipAr": "مؤشر القطاع", "domain": "markets",
+    "synonymsEn": ["sector index", "Tadawul sector", "Saudi sector index"], "synonymsAr": ["مؤشر القطاع", "قطاعات تداول"],
+    "series": ["datasaudi:tadawul_indicators:Value:indicator=3"], "headline": "yoy", "defaultWindow": 36, "minPeriods": 13, "related": ["tasi"]
+  },
+  {
+    "id": "tasi_valuation", "labelEn": "Tadawul valuation", "labelAr": "مكرر ربحية السوق", "chipEn": "Market valuation", "chipAr": "تقييم السوق", "domain": "markets",
+    "synonymsEn": ["Tadawul PE", "market PE", "market valuation", "price earnings ratio"], "synonymsAr": ["مكرر ربحية السوق", "تقييم السوق"],
+    "series": ["datasaudi:tadawul_indicators:Value:indicator=23", "datasaudi:tadawul_indicators:Value:indicator=24"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["tasi"]
+  },
+  {
+    "id": "listed_aggregates", "labelEn": "Listed companies' results", "labelAr": "نتائج الشركات المدرجة", "chipEn": "Listed results", "chipAr": "نتائج الشركات", "domain": "markets",
+    "synonymsEn": ["listed companies results", "market earnings", "listed company profits"], "synonymsAr": ["نتائج الشركات المدرجة", "أرباح السوق"],
+    "series": ["cma:bulletin2:net_income"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["tasi"]
+  },
+  {
+    "id": "ownership_by_investor", "labelEn": "Ownership by investor", "labelAr": "الملكية حسب نوع المستثمر", "chipEn": "Investor ownership", "chipAr": "ملكية المستثمرين", "domain": "markets",
+    "synonymsEn": ["ownership by investor", "investor ownership"], "synonymsAr": ["الملكية حسب المستثمر", "ملكية المستثمرين"],
+    "series": ["cma:bulletin2:ownership"], "headline": "share", "defaultWindow": 12, "minPeriods": 2, "related": ["trading_by_investor"]
+  },
+  {
+    "id": "trading_by_investor", "labelEn": "Trading by investor", "labelAr": "التداول حسب نوع المستثمر", "chipEn": "Investor trading", "chipAr": "تداول المستثمرين", "domain": "markets",
+    "synonymsEn": ["trading by investor", "investor trading"], "synonymsAr": ["التداول حسب المستثمر", "تداول المستثمرين"],
+    "series": ["cma:bulletin2:trading"], "headline": "share", "defaultWindow": 12, "minPeriods": 2, "related": ["ownership_by_investor"]
+  },
+  {
+    "id": "ipos", "labelEn": "Initial public offerings", "labelAr": "الطروحات العامة", "chipEn": "IPOs", "chipAr": "الطروحات", "domain": "markets",
+    "synonymsEn": ["IPOs", "initial public offerings", "new listings"], "synonymsAr": ["الطروحات العامة", "الاكتتابات", "الإدراجات الجديدة"],
+    "series": ["cma:bulletin1:ipos"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["tasi"]
+  },
+  {
+    "id": "sukuk_issuance", "labelEn": "Sukuk and bonds", "labelAr": "الصكوك والسندات", "chipEn": "Sukuk issuance", "chipAr": "إصدارات الصكوك", "domain": "markets",
+    "synonymsEn": ["sukuk issuance", "bonds issuance", "debt capital market"], "synonymsAr": ["إصدارات الصكوك", "السندات", "سوق الدين"],
+    "series": ["cma:bulletin3:sukuk_issuance"], "headline": "level", "defaultWindow": 12, "minPeriods": 2, "related": ["gov_debt_total"]
+  },
+  {
+    "id": "fund_assets", "labelEn": "Investment fund assets", "labelAr": "أصول الصناديق", "chipEn": "Fund assets", "chipAr": "أصول الصناديق", "domain": "markets",
+    "synonymsEn": ["fund assets", "investment fund assets", "assets under management"], "synonymsAr": ["أصول الصناديق", "أصول صناديق الاستثمار"],
+    "series": ["cma:bulletin4:fund_assets"], "headline": "yoy", "defaultWindow": 12, "minPeriods": 5, "related": ["tasi"]
+  },
+  {
+    "id": "board_independence", "labelEn": "Board independence", "labelAr": "استقلالية مجالس الإدارة", "chipEn": "Board independence", "chipAr": "استقلالية المجلس", "domain": "business",
+    "synonymsEn": ["board independence", "independent directors"], "synonymsAr": ["استقلالية مجلس الإدارة", "الأعضاء المستقلون"],
+    "series": ["cma:bulletin6:board_independence"], "headline": "share", "defaultWindow": 12, "minPeriods": 2, "related": ["listed_aggregates"]
+  },
+  {
+    "id": "business_demography", "labelEn": "Business demography", "labelAr": "المنشآت الجديدة والمغلقة", "chipEn": "Business openings", "chipAr": "المنشآت الجديدة", "domain": "business",
+    "synonymsEn": ["new businesses", "closed businesses", "business demography"], "synonymsAr": ["المنشآت الجديدة", "المنشآت المغلقة", "ديموغرافيا الأعمال"],
+    "series": ["datasaudi:business_demography_enterprises:Number of Enterprises"], "headline": "level", "defaultWindow": 10, "minPeriods": 2, "related": ["bankruptcy_declarations"]
+  },
+  {
+    "id": "bankruptcy_declarations", "labelEn": "Bankruptcy declarations", "labelAr": "إشهارات الإفلاس", "chipEn": "Bankruptcies", "chipAr": "إشهارات الإفلاس", "domain": "business",
+    "synonymsEn": ["bankruptcy declarations", "bankruptcies", "insolvency declarations"], "synonymsAr": ["إشهارات الإفلاس", "حالات الإفلاس"],
+    "series": ["datasaudi:short_term_business_indicators:Number of Bankruptcy Declarations"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["business_demography"]
+  },
+  {
+    "id": "hotel_occupancy", "labelEn": "Hotel occupancy", "labelAr": "نسبة إشغال الفنادق", "chipEn": "Hotel occupancy", "chipAr": "إشغال الفنادق", "domain": "consumption",
+    "synonymsEn": ["hotel occupancy", "tourism occupancy"], "synonymsAr": ["إشغال الفنادق", "نسبة الإشغال السياحي"],
+    "series": ["datasaudi:tourism_occupancy_rate_monthly:Occupancy Rate"], "headline": "level", "defaultWindow": 36, "minPeriods": 2, "related": ["pos_spending"]
+  },
+  {
+    "id": "population", "labelEn": "Population", "labelAr": "السكان", "chipEn": "Population", "chipAr": "السكان", "domain": "business",
+    "synonymsEn": ["population", "Saudi population", "residents"], "synonymsAr": ["السكان", "عدد السكان", "سكان السعودية"],
+    "series": ["datasaudi:gastat_population_province_sex_nationality:Population", "nsdp:POP_Saudi_Arabia:LP_PE_NUM:A"], "headline": "level", "defaultWindow": 10, "minPeriods": 2, "related": ["employment_ratio"]
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "104_variance_bridge_must_close",
+  "skillId": "variance_bridge",
+  "query": "Build an Alpha revenue variance bridge with driver price and driver volume",
+  "fixture": "variance_non_closing",
+  "expected": {"minRows": 0, "gapKeys": [], "assumptionsBlank": false, "errorContains": "does not close"}
+}

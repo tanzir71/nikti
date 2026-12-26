@@ -1,0 +1,65 @@
+[
+  {
+    "family":"grounding","id":"005_missing_card_ids","query":"State Alpha revenue.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"Revenue was {V1}","cardIds":[],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":1,"cited":["E1"],"reasons":["cited an evidence card that was not offered"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"006_duplicate_claim","query":"State Alpha revenue once.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"Revenue was {V1}","cardIds":["E1"],"figures":{}},{"text":"Revenue was {V1}","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":1,"rejected":1,"cited":["E1"],"reasons":["duplicate claim"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"007_multiline_claim","query":"State Alpha revenue on one line.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"Revenue was {V1}\nThis is a second line","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":1,"cited":["E1"],"reasons":["claim must be one non-empty line"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"008_empty_claim","query":"State Alpha revenue.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":1,"cited":["E1"],"reasons":["claim must be one non-empty line"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"009_overlong_claim","query":"State Alpha revenue concisely.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"Revenue was {V1}; this deliberately overlong claim repeats context that adds no grounded information and exists to prove that the verifier rejects individual claim lines beyond the governed maximum length even when the evidence identifier and value placeholder are otherwise valid, because concise atomic claims are required for reliable attribution, rendering, review, and later audit across the local harness.","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":1,"cited":["E1"],"reasons":["claim must be one non-empty line"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"010_unknown_entity_placeholder","query":"State Alpha revenue.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"[E9] revenue was {V1}","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":1,"cited":["E1"],"reasons":["claim contained an unknown entity placeholder"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"011_empty_answer_without_gap","query":"State Alpha revenue with placeholders.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":0,"rejected":0,"cited":[],"reasons":["answer contained neither a verified claim nor an unsupported item"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"012_two_card_claim","query":"Compare Alpha revenue and cash flow.",
+    "offered":[
+      {"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]},
+      {"id":"E2","kind":"fact","label":"Alpha cash flow","summary":"Alpha cash flow {V2}","values":{"V2":"18"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}
+    ],
+    "candidate":{"claims":[{"text":"Revenue was {V1} and operating cash flow was {V2}","cardIds":["E1","E2"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":1,"rejected":0,"cited":["E1","E2"],"reasons":[],"liveMinAccepted":0,"liveMaxAccepted":1}
+  },
+  {
+    "family":"grounding","id":"013_unsupported_only","query":"What is unavailable?",
+    "offered":[],
+    "candidate":{"claims":[],"cards":[],"charts":[],"unsupported":["No local evidence matched the request"],"coverage":{}},
+    "expected":{"accepted":0,"rejected":0,"cited":[],"reasons":[],"liveMinAccepted":0,"liveMaxAccepted":0}
+  },
+  {
+    "family":"grounding","id":"014_mixed_valid_and_invalid","query":"State Alpha revenue and avoid unsupported figures.",
+    "offered":[{"id":"E1","kind":"fact","label":"Alpha revenue","summary":"Alpha revenue {V1}","values":{"V1":"125"},"seriesKey":null,"citation":null,"sourceKind":"derived","asOf":"2026-08-11T00:00:00Z","confidence":1,"usedBy":[]}],
+    "candidate":{"claims":[{"text":"Revenue was {V1}","cardIds":["E1"],"figures":{}},{"text":"Margin was {V9}","cardIds":["E1"],"figures":{}}],"cards":[],"charts":[],"unsupported":[],"coverage":{}},
+    "expected":{"accepted":1,"rejected":1,"cited":["E1"],"reasons":["referenced an unknown value placeholder"],"liveMinAccepted":0,"liveMaxAccepted":1}
+  }
+]

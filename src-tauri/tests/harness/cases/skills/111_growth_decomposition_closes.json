@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "111_growth_decomposition_closes",
+  "skillId": "growth_decomposition",
+  "query": "Decompose Alpha revenue growth from FY2023 to FY2024 using driver price and driver volume",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

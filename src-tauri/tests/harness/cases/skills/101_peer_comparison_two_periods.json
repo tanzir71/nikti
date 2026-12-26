@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "101_peer_comparison_two_periods",
+  "skillId": "peer_comparison",
+  "query": "Compare Alpha and Beta revenue for FY2023 and FY2024",
+  "fixture": "peer_two_periods",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

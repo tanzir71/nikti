@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "103_dcf_scaffold_assumptions_blank",
+  "skillId": "dcf_scaffold",
+  "query": "Create an Alpha DCF scaffold from revenue and net income historicals",
+  "fixture": "dcf_historicals",
+  "expected": {"minRows": 7, "gapKeys": [], "assumptionsBlank": true}
+}

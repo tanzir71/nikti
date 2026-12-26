@@ -1,0 +1,8 @@
+{
+  "family": "skill",
+  "id": "106_working_capital_exact",
+  "skillId": "working_capital_analysis",
+  "query": "Calculate Alpha DSO DIO DPO and cash conversion cycle using receivables inventory payables revenue and cost of goods sold for FY2023 and FY2024",
+  "fixture": "advanced_financials",
+  "expected": {"minRows": 4, "gapKeys": [], "assumptionsBlank": false}
+}

@@ -1,0 +1,12 @@
+[
+  { "name": "scenario-0", "pages": 1, "fragments": 8, "sha256": "dc10c98fcdb89471bd6e6433192661aa01bf374e9f09dc9471c02bb97a6908fd" },
+  { "name": "scenario-1", "pages": 1, "fragments": 10, "sha256": "18fc44c4fa6d3e1010faa09af1efe4752859022ef42b6a313544f08907858396" },
+  { "name": "scenario-2", "pages": 1, "fragments": 32, "sha256": "052097fd371289c01051944619aded3005964330d58f38f2ccf3e430bc412c93" },
+  { "name": "scenario-3", "pages": 2, "fragments": 113, "sha256": "ffbae22c9d00a7cd306024c8e6aa6209ae88af472b0609908c3939c0ec41ca01" },
+  { "name": "scenario-4", "pages": 3, "fragments": 202, "sha256": "9ded3da0b03c9038f74399b5adfc730e02423c22620d90e4437093af60513dac" },
+  { "name": "scenario-5", "pages": 1, "fragments": 16, "sha256": "4f3fa7bfa262d811b910d0af0b7a072beffec8c2cf0db2f3d1c6979b0932dda1" },
+  { "name": "scenario-6", "pages": 1, "fragments": 122, "sha256": "167d084d090d5891172e978f3e8489b7d6f4c891f98e90459677e0f4c7eed7d0" },
+  { "name": "scenario-7", "pages": 2, "fragments": 155, "sha256": "11ab3691576b3018b99048d5b76aaa3d768d67c3fa0d4a612c856be2d4e3d4cf" },
+  { "name": "scenario-8", "pages": 1, "fragments": 14, "sha256": "9ebd756180b487697e029c1001a2c4f60fda9080dc2157d4ce28dc78641eb9e2" },
+  { "name": "scenario-9", "pages": 3, "fragments": 264, "sha256": "6de152042cb73f4588a43deaa015454fff60094f58d944ebe32807cbf61f6b3d" }
+]

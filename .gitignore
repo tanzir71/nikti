@@ -1,0 +1,49 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+**/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+/storybook-static
+
+# production
+/build
+/dist
+/src-tauri/target
+/target
+**/target/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# local env files
+.env
+.env.*
+!.env.example
+.env*.local
+.env*.development
+.env*.uat
+.env*.production
+
+# typescript
+*.tsbuildinfo
+# pnpm
+pnpm-debug.log*
+.pnpm-store/
+.sisyphus
+
+# native desktop
+*.pdb
+*.dSYM/
+/src-tauri/gen/
+/src-tauri/bindings/

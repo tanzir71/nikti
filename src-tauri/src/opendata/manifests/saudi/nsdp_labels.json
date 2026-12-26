@@ -1,0 +1,19 @@
+{
+  "PCPI_IX": "Consumer price index",
+  "PWPI_IX": "Wholesale price index",
+  "AIP_IX": "Industrial production index",
+  "LUR_Y_GE15_PT": "Unemployment rate, age 15 and over",
+  "LE_PLP_RATE": "Employment-to-population ratio",
+  "FIRA_PA": "Repo rate",
+  "FPOLM_PA": "Reverse repo rate",
+  "SAU_DCS_FM3_XDC": "Money supply M3",
+  "RAFA_XDC": "Official reserve assets",
+  "FSANL_PT": "Non-performing loans to total gross loans",
+  "GR_G14_BCG_XDC": "Central government revenue",
+  "GE_G14_BCG_XDC": "Central government expenditure",
+  "GXOB_G14_BCG_XDC": "Central government balance",
+  "SAU_CGD_TDD_XDC": "Domestic central government debt",
+  "SAU_CGD_TDF_XDC": "Foreign central government debt",
+  "SAU_CGD_TD_XDC": "Domestic guaranteed by central government",
+  "TB_XDC": "Trade balance"
+}

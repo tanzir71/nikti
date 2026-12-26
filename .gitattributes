@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.exe filter=lfs diff=lfs merge=lfs -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.ttf binary
+*.pfb binary
+*.bcmap binary

@@ -1,44 +1,206 @@
-import { PRODUCT_NAME } from '@/brand';
 import { X } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type { SubjectState, ThreadContextView } from '@contracts/index';
+import { useId, useState } from 'react';
+import type {
+  EntityCandidate,
+  SubjectState,
+  ThreadContextView,
+} from '@contracts/index';
+import { Button, IconButton } from '@/ui';
+import { sourceLabel } from '@/ui/source-badge';
 
 interface ClarifySurfaceProps {
-  context: ThreadContextView;
+  context: ThreadContextView | null;
   suggestion?: string | null;
+  candidates?: EntityCandidate[];
+  hasDraft?: boolean;
   onUse: (question: string) => void;
   onClose: () => void;
 }
 
-export function ClarifySurface({ context, suggestion, onUse, onClose }: ClarifySurfaceProps) {
-  const subject = context.state.subject;
-  const pins = context.state.pins;
-  const resolved = context.latestResolution?.frame;
-  const entityValues = [...subject.entities.map((slot) => slot.value.name), ...(resolved?.entities ?? [])];
-  const metricValues = [...subject.metrics.map((slot) => slot.value), ...(resolved?.metrics ?? [])];
-  const periodValues = [...subject.periods.map((slot) => slot.value), ...(resolved?.periods ?? [])];
-  const [entity, setEntity] = useState(pins.entities[0]?.value.name ?? entityValues[0] ?? '');
-  const [metric, setMetric] = useState(pins.metrics[0]?.value ?? metricValues[0] ?? '');
-  const [period, setPeriod] = useState(pins.periods[0]?.value ?? periodValues[0] ?? '');
-  const question = useMemo(() => standaloneQuestion(entity, metric, period), [entity, metric, period]);
+function onlyChoice(values: string[]) {
+  const unique = [...new Set(values.filter(Boolean))];
+  return unique.length === 1 ? unique[0] : '';
+}
+
+export function ClarifySurface({
+  context,
+  suggestion,
+  candidates,
+  hasDraft,
+  onUse,
+  onClose,
+}: ClarifySurfaceProps) {
+  const subject = context?.state.subject ?? emptySubject();
+  const pins = context?.state.pins ?? emptySubject();
+  const resolved = context?.latestResolution?.frame;
+  const entityValues = [
+    ...subject.entities.map(slot => slot.value.name),
+    ...(resolved?.entities ?? []),
+  ];
+  const metricValues = [
+    ...subject.metrics.map(slot => slot.value),
+    ...(resolved?.metrics ?? []),
+  ];
+  const periodValues = [
+    ...subject.periods.map(slot => slot.value),
+    ...(resolved?.periods ?? []),
+  ];
+  const [entity, setEntity] = useState(
+    candidates
+      ? ''
+      : onlyChoice(pins.entities.map(slot => slot.value.name)) ||
+          onlyChoice(entityValues),
+  );
+  const [metric, setMetric] = useState(
+    onlyChoice(pins.metrics.map(slot => slot.value)) ||
+      onlyChoice(metricValues),
+  );
+  const [period, setPeriod] = useState(
+    onlyChoice(pins.periods.map(slot => slot.value)) ||
+      onlyChoice(periodValues),
+  );
+  const [picked, setPicked] = useState('');
+  const company = candidates?.length
+    ? (candidates.find((_, i) => String(i) === picked)?.name ?? '')
+    : entity.trim();
+  const needsCompany = Boolean(candidates || new Set(entityValues).size > 1);
+  const question =
+    needsCompany && !company
+      ? ''
+      : standaloneQuestion(
+          company,
+          metric.trim().replaceAll('_', ' '),
+          period.trim(),
+        );
 
   return (
-    <section className="clarify-surface" aria-label="Clarify this request">
-      <header><div><strong>Clarify this request</strong><small>Choose context; {PRODUCT_NAME} will build a complete question.</small></div><button type="button" aria-label="Close clarification" onClick={onClose}><X /></button></header>
-      {suggestion && <p>{suggestion}</p>}
-      <ClarifyRow label="Company" values={entityValues} selected={entity} onSelect={setEntity} />
-      <ClarifyRow label="Metric" values={metricValues} selected={metric} onSelect={setMetric} />
-      <ClarifyRow label="Period" values={periodValues} selected={period} onSelect={setPeriod} />
-      <div className="clarify-question"><span>Question</span><strong>{question || 'Choose at least one context value.'}</strong></div>
-      <button className="clarify-use" type="button" disabled={!question} onClick={() => onUse(question)}>Use complete question</button>
+    <section
+      className="clarify-surface"
+      aria-label="Clarify this request"
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <header>
+        <div>
+          <strong>Clarify this request</strong>
+          <small>
+            {suggestion ||
+              'Review the question before adding it to your draft.'}
+          </small>
+        </div>
+        <IconButton label="Close clarification" onClick={onClose}>
+          <X />
+        </IconButton>
+      </header>
+      {candidates?.length ? (
+        <label className="clarify-row">
+          <span>Company</span>
+          <select
+            value={picked}
+            onChange={event => setPicked(event.target.value)}
+          >
+            <option value="">Choose a company</option>
+            {candidates.map((item, index) => (
+              <option
+                key={item.source + '/' + item.id + '/' + index}
+                value={String(index)}
+              >
+                {item.name} · {sourceLabel(item.source)} · {item.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <ClarifyRow
+          label="Company"
+          values={entityValues}
+          selected={entity}
+          onSelect={setEntity}
+          placeholder="Registered name or ticker"
+        />
+      )}
+      <ClarifyRow
+        label="Metric"
+        values={metricValues}
+        selected={metric}
+        onSelect={setMetric}
+        placeholder="Metric or topic"
+      />
+      <ClarifyRow
+        label="Period"
+        values={periodValues}
+        selected={period}
+        onSelect={setPeriod}
+        placeholder="Quarter or fiscal year"
+      />
+      <div className="clarify-question" aria-live="polite">
+        <span>Question</span>
+        <strong dir="auto">
+          {question ||
+            (needsCompany
+              ? 'Choose the company you mean.'
+              : 'Add a company, metric or period.')}
+        </strong>
+      </div>
+      <Button
+        className="clarify-use"
+        variant="primary"
+        disabled={!question}
+        onClick={() => onUse(question)}
+      >
+        {hasDraft ? 'Replace draft' : 'Use complete question'}
+      </Button>
     </section>
   );
 }
 
-function ClarifyRow({ label, values, selected, onSelect }: { label: string; values: string[]; selected: string; onSelect: (value: string) => void }) {
+function ClarifyRow({
+  label,
+  values,
+  selected,
+  placeholder,
+  onSelect,
+}: {
+  label: string;
+  values: string[];
+  selected: string;
+  placeholder: string;
+  onSelect: (value: string) => void;
+}) {
+  const id = useId();
   const unique = [...new Set(values.filter(Boolean))];
-  if (unique.length === 0) return null;
-  return <div className="clarify-row"><span>{label}</span><div>{unique.map((value) => <button type="button" className={selected === value ? 'active' : undefined} key={value} onClick={() => onSelect(selected === value ? '' : value)}>{value}</button>)}</div></div>;
+  return (
+    <div className="clarify-row">
+      <label htmlFor={id}>{label}</label>
+      <div>
+        <input
+          id={id}
+          type="text"
+          dir="auto"
+          value={selected}
+          maxLength={300}
+          placeholder={placeholder}
+          autoComplete="off"
+          onChange={event => onSelect(event.target.value)}
+        />
+        {unique.map(value => (
+          <button
+            type="button"
+            key={value}
+            aria-pressed={selected === value}
+            dir="auto"
+            onClick={() => onSelect(selected === value ? '' : value)}
+          >
+            {value.replaceAll('_', ' ')}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function standaloneQuestion(entity: string, metric: string, period: string) {
@@ -50,5 +212,11 @@ function standaloneQuestion(entity: string, metric: string, period: string) {
 }
 
 export function emptySubject(): SubjectState {
-  return { entities: [], metrics: [], periods: [], countries: [], concepts: [] };
+  return {
+    entities: [],
+    metrics: [],
+    periods: [],
+    countries: [],
+    concepts: [],
+  };
 }

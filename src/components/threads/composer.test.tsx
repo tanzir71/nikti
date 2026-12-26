@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Composer } from './composer';
+import { createThreadDrafts } from './use-thread-draft';
 import * as ipc from '@/lib/ipc';
 
 const skill: SkillManifest = {
@@ -88,6 +89,8 @@ describe('Composer slash menu', () => {
   it('runs non-Ask ghost actions instead of pasting their label', async () => {
     const { rerender } = render(<Composer thread={thread} onEntry={vi.fn()} responding={false} onCancel={vi.fn()} suggestedFollowUp={followUp} />);
     const composer = screen.getByRole('textbox', { name: 'Thread composer' });
+    expect(composer).toHaveAttribute('placeholder', 'Ask a follow-up, or type @ to add a company');
+    fireEvent.focus(composer);
     expect(composer).toHaveAttribute('placeholder', followUp.label);
 
     fireEvent.keyDown(composer, { key: 'Tab' });
@@ -99,7 +102,7 @@ describe('Composer slash menu', () => {
     rerender(<Composer thread={thread} onEntry={vi.fn()} responding={false} onCancel={vi.fn()} suggestedFollowUp={followUp} />);
     fireEvent.change(composer, { target: { value: '' } });
     fireEvent.keyDown(composer, { key: 'Escape' });
-    expect(composer).toHaveAttribute('placeholder', `Message ${PRODUCT_NAME}…`);
+    expect(composer).toHaveAttribute('placeholder', 'Ask a follow-up, or type @ to add a company');
     await waitFor(() => expect(ipc.recordFollowUpEvent).toHaveBeenCalledWith(followUp.id, 'dismissed', thread.id));
   });
 
@@ -111,5 +114,31 @@ describe('Composer slash menu', () => {
 
     expect(composer).toHaveValue(askFollowUp.action.text);
     expect(composer).not.toHaveValue(askFollowUp.label);
+  });
+});
+
+describe('Drafts while switching threads',()=>{
+  it('reserves text, the pasted table, files and research mode for the original thread',()=>{
+    const drafts=createThreadDrafts();
+    const make = (id:string) => <Composer key={id} drafts={drafts} thread={{...thread,id}} onEntry={vi.fn()} responding={false} onCancel={vi.fn()}/>;
+    const {container,rerender} = render(make('first'));
+    const field=()=>screen.getByRole('textbox',{name:'Thread composer'});
+    fireEvent.change(field(),{target:{value:'Review my table'}});
+    fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[new File(['example'],'private.xlsx')]}});
+    fireEvent.paste(field(),{clipboardData:{getData:(type:string)=>type==='text/plain'?'Year\tRevenue\n2024\t16.25':''}});
+    fireEvent.click(screen.getByRole('switch',{name:'Deep research'}));
+    rerender(make('second'));
+    expect(field()).toHaveValue('');
+    expect(screen.queryByText('private.xlsx')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pasted table/)).not.toBeInTheDocument();
+    expect(screen.getByRole('switch',{name:'Deep research'})).not.toBeChecked();
+    fireEvent.change(field(),{target:{value:'Second draft'}});
+    rerender(make('first'));
+    expect(field()).toHaveValue('Review my table');
+    expect(screen.getByText('private.xlsx')).toBeInTheDocument();
+    expect(screen.getByText(/Pasted table/)).toBeInTheDocument();
+    expect(screen.getByRole('switch',{name:'Deep research'})).toBeChecked();
+    rerender(make('second'));
+    expect(field()).toHaveValue('Second draft');
   });
 });

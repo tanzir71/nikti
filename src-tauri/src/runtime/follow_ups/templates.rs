@@ -150,7 +150,7 @@ pub(super) fn for_context(
             planned.push(create_report(
                 context,
                 entity_id.clone(),
-                "Draft a one-page memo",
+                "Draft an investment memo",
             ));
         }
         if let (Some(entity), Some(metric)) = (entity, context.primary_metric()) {

@@ -46,16 +46,27 @@ fn large_changes(anchor: &str, cards: &[EvidenceCard]) -> Vec<FollowUp> {
             if prior.is_zero() || period_family(left) != period_family(right) {
                 continue;
             }
-            let change = (current - prior) / prior.abs() * Decimal::ONE_HUNDRED;
-            if change.abs() < Decimal::from(20) {
-                continue;
-            }
             let Some(from) = left.series_key.as_ref() else {
                 continue;
             };
             let Some(to) = right.series_key.as_ref() else {
                 continue;
             };
+            // Competing filings for the same period are a discrepancy,
+            // never a rise or fall across periods.
+            if from.period_ordinal >= to.period_ordinal || from.unit != to.unit {
+                continue;
+            }
+            let Some(change) = current
+                .checked_sub(prior)
+                .and_then(|delta| delta.checked_div(prior.abs()))
+                .and_then(|ratio| ratio.checked_mul(Decimal::ONE_HUNDRED))
+            else {
+                continue;
+            };
+            if change.abs() < Decimal::from(20) {
+                continue;
+            }
             let percent = change.round_dp(1).abs().normalize();
             let direction = if change.is_sign_negative() {
                 "fall"
@@ -268,6 +279,20 @@ mod tests {
             confidence: 1.0,
             used_by: Vec::new(),
         }
+    }
+
+    #[test]
+    fn conflicting_reports_are_not_period_changes() {
+        let mut cards = vec![
+            card("E1", "revenue", "FY2024", 1, "100"),
+            card("E2", "revenue", "FY2024", 1, "180"),
+        ];
+        assert!(large_changes("a", &cards).is_empty());
+        let first = cards[0].series_key.as_mut().unwrap();
+        first.period = "FY2023".into();
+        first.period_ordinal = 0;
+        first.unit = Some("different unit".into());
+        assert!(large_changes("a", &cards).is_empty());
     }
 
     #[test]

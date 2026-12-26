@@ -1,5 +1,6 @@
 import { appEvent } from '@/brand';
-import type { ActionOutcome, FollowUp, NextAction, Surface } from '@contracts/index';
+import { dispatchNext } from './next-action';
+import type { ActionOutcome, FollowUp, Surface } from '@contracts/index';
 import {
   BellRing,
   ChartColumn,
@@ -33,7 +34,13 @@ const categoryIcon = {
   explore: Compass,
 } as const;
 
-export function FollowUpBar({ threadId, anchorId, followUps, latest, onRun }: FollowUpBarProps) {
+export function FollowUpBar({
+  threadId,
+  anchorId,
+  followUps,
+  latest,
+  onRun,
+}: FollowUpBarProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const primary = followUps.slice(0, 4);
@@ -42,33 +49,46 @@ export function FollowUpBar({ threadId, anchorId, followUps, latest, onRun }: Fo
   useEffect(() => {
     if (!latest || !isDesktopRuntime()) return;
     for (const followUp of followUps) {
-      void recordFollowUpEvent(followUp.id, 'shown', threadId).catch(() => undefined);
+      void recordFollowUpEvent(followUp.id, 'shown', threadId).catch(
+        () => undefined,
+      );
     }
   }, [followUps, latest, threadId]);
 
-  const run = useCallback(async (followUp: FollowUp) => {
-    if (busyId || followUp.readiness.state === 'needs_model') return;
-    setBusyId(followUp.id);
-    setNotice(null);
-    try {
-      if (onRun) {
-        await onRun(followUp);
-      } else {
-        const outcome = await runFollowUp(threadId, followUp.id);
-        dispatchOutcome(outcome, threadId, followUp);
-        if (outcome.kind === 'unavailable') setNotice(outcome.message);
+  const run = useCallback(
+    async (followUp: FollowUp) => {
+      if (busyId || followUp.readiness.state === 'needs_model') return;
+      setBusyId(followUp.id);
+      setNotice(null);
+      try {
+        if (onRun) {
+          await onRun(followUp);
+        } else {
+          const outcome = await runFollowUp(threadId, followUp.id);
+          dispatchOutcome(outcome, threadId, followUp);
+          if (outcome.kind === 'unavailable') setNotice(outcome.message);
+        }
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : String(error));
+      } finally {
+        setBusyId(null);
       }
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusyId(null);
-    }
-  }, [busyId, onRun, threadId]);
+    },
+    [busyId, onRun, threadId],
+  );
 
   useEffect(() => {
     if (!latest) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        document.querySelector('dialog[open]')
+      )
+        return;
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
       const index = Number(event.key) - 1;
       const followUp = primary[index];
       if (!followUp) return;
@@ -80,16 +100,17 @@ export function FollowUpBar({ threadId, anchorId, followUps, latest, onRun }: Fo
   }, [latest, primary, run]);
 
   const renderedPrimary = useMemo(
-    () => primary.map((followUp, index) => (
-      <FollowUpChip
-        key={followUp.id}
-        followUp={followUp}
-        shortcut={index + 1}
-        primary={index === 0}
-        busy={busyId === followUp.id}
-        onRun={() => void run(followUp)}
-      />
-    )),
+    () =>
+      primary.map((followUp, index) => (
+        <FollowUpChip
+          key={followUp.id}
+          followUp={followUp}
+          shortcut={index + 1}
+          primary={index === 0}
+          busy={busyId === followUp.id}
+          onRun={() => void run(followUp)}
+        />
+      )),
     [busyId, primary, run],
   );
 
@@ -98,7 +119,9 @@ export function FollowUpBar({ threadId, anchorId, followUps, latest, onRun }: Fo
     return (
       <details className="follow-up-bar collapsed">
         <summary>Next steps ({followUps.length})</summary>
-        <div role="group" aria-label="Next steps">{renderedPrimary}</div>
+        <div role="group" aria-label="Next steps">
+          {renderedPrimary}
+        </div>
       </details>
     );
   }
@@ -110,23 +133,35 @@ export function FollowUpBar({ threadId, anchorId, followUps, latest, onRun }: Fo
         {more.length > 0 && (
           <details className="follow-up-more">
             <summary>{more.length} more</summary>
-            <div>{more.map((followUp) => (
-              <FollowUpChip
-                key={followUp.id}
-                followUp={followUp}
-                busy={busyId === followUp.id}
-                onRun={() => void run(followUp)}
-              />
-            ))}</div>
+            <div>
+              {more.map(followUp => (
+                <FollowUpChip
+                  key={followUp.id}
+                  followUp={followUp}
+                  busy={busyId === followUp.id}
+                  onRun={() => void run(followUp)}
+                />
+              ))}
+            </div>
           </details>
         )}
       </div>
-      {notice && <small className="follow-up-notice" role="status">{notice}</small>}
+      {notice && (
+        <small className="follow-up-notice" role="status">
+          {notice}
+        </small>
+      )}
     </section>
   );
 }
 
-function FollowUpChip({ followUp, shortcut, primary = false, busy, onRun }: {
+function FollowUpChip({
+  followUp,
+  shortcut,
+  primary = false,
+  busy,
+  onRun,
+}: {
   followUp: FollowUp;
   shortcut?: number;
   primary?: boolean;
@@ -134,7 +169,8 @@ function FollowUpChip({ followUp, shortcut, primary = false, busy, onRun }: {
   onRun: () => void;
 }) {
   const Icon = categoryIcon[followUp.category];
-  const needs = followUp.readiness.state === 'unlockable' ? followUp.readiness.needs : null;
+  const needs =
+    followUp.readiness.state === 'unlockable' ? followUp.readiness.needs : null;
   const modelOnly = followUp.readiness.state === 'needs_model';
   const accessible = `${followUp.label}${needs ? `, needs: ${needs}` : modelOnly ? ', needs the model' : ''}`;
   const cost = costLabel(followUp.cost);
@@ -149,7 +185,12 @@ function FollowUpChip({ followUp, shortcut, primary = false, busy, onRun }: {
     >
       <Icon aria-hidden="true" />
       <span>{busy ? 'Opening…' : followUp.label}</span>
-      {needs && <small><i />{needs}</small>}
+      {needs && (
+        <small>
+          <i />
+          {needs}
+        </small>
+      )}
       {shortcut && <kbd>Alt+{shortcut}</kbd>}
     </button>
   );
@@ -162,32 +203,47 @@ function costLabel(cost: FollowUp['cost']) {
   return 'Uses the model';
 }
 
-export function dispatchOutcome(outcome: ActionOutcome, threadId: string, followUp: FollowUp) {
+export function dispatchOutcome(
+  outcome: ActionOutcome,
+  threadId: string,
+  followUp: FollowUp,
+) {
   if (
-    outcome.kind === 'navigate'
-    && outcome.surface.kind === 'peer_picker'
-    && followUp.readiness.state === 'unlockable'
+    outcome.kind === 'navigate' &&
+    outcome.surface.kind === 'peer_picker' &&
+    followUp.readiness.state === 'unlockable'
   ) {
-    window.dispatchEvent(new CustomEvent(appEvent('open-peer-picker'), {
-      detail: {
-        threadId,
-        entityId: outcome.surface.entityId,
-        action: followUp.action,
-        label: followUp.label,
-      },
-    }));
+    window.dispatchEvent(
+      new CustomEvent(appEvent('open-peer-picker'), {
+        detail: {
+          threadId,
+          entityId: outcome.surface.entityId,
+          action: followUp.action,
+          label: followUp.label,
+        },
+      }),
+    );
   } else if (outcome.kind === 'navigate') dispatchSurface(outcome.surface);
-  else if (outcome.kind === 'next') dispatchNext(outcome.action, followUp);
+  else if (outcome.kind === 'next')
+    dispatchNext(outcome.action, followUp.label, threadId);
   else if (outcome.kind === 'plan_to_confirm') {
-    window.dispatchEvent(new CustomEvent(appEvent('follow-up-plan'), { detail: outcome.plan }));
+    window.dispatchEvent(
+      new CustomEvent(appEvent('follow-up-plan'), { detail: outcome.plan }),
+    );
   } else if (outcome.kind !== 'unavailable') {
-    window.dispatchEvent(new CustomEvent(appEvent('follow-up-complete'), { detail: { threadId, outcome } }));
+    window.dispatchEvent(
+      new CustomEvent(appEvent('follow-up-complete'), {
+        detail: { threadId, outcome },
+      }),
+    );
   }
 }
 
 function dispatchSurface(surface: Surface) {
   if (surface.kind === 'evidence') {
-    window.dispatchEvent(new CustomEvent(appEvent('open-evidence'), { detail: surface.cardId }));
+    window.dispatchEvent(
+      new CustomEvent(appEvent('open-evidence'), { detail: surface.cardId }),
+    );
   } else if (surface.kind === 'coverage') {
     window.dispatchEvent(new Event(appEvent('open-coverage')));
   } else if (surface.kind === 'sources') {
@@ -197,23 +253,8 @@ function dispatchSurface(surface: Surface) {
   } else if (surface.kind === 'paste_table') {
     window.dispatchEvent(new Event(appEvent('open-paste-table')));
   } else {
-    window.dispatchEvent(new CustomEvent(appEvent('guided-surface'), { detail: surface }));
-  }
-}
-
-function dispatchNext(action: NextAction, followUp: FollowUp) {
-  if (action.action === 'attach_filing' || action.action === 'import_workbook') {
-    window.dispatchEvent(new Event(appEvent('open-attachment')));
-  } else if (action.action === 'enable_source') {
-    window.dispatchEvent(new Event(appEvent('open-sources')));
-  } else if (action.action === 'run_skill') {
-    window.dispatchEvent(new CustomEvent(appEvent('prefill-composer'), { detail: `/${action.skillId} ` }));
-  } else if (action.action === 'rephrase') {
-    window.dispatchEvent(new CustomEvent(appEvent('open-clarify'), { detail: { suggestion: action.suggestion } }));
-  } else if (action.action === 'confirm_entity' && action.candidates[0]) {
-    window.dispatchEvent(new CustomEvent(appEvent('prefill-composer'), { detail: `Show available evidence for ${action.candidates[0].name}.` }));
-  } else {
-    const concept = followUp.label.replace(/^Ask (?:as |about )?/iu, '').replace(/ general(?:ly)?$/iu, '').trim();
-    window.dispatchEvent(new CustomEvent(appEvent('prefill-composer'), { detail: concept && concept !== 'a general question' ? `Explain ${concept} in general terms.` : 'Explain the current thread subject in general terms.' }));
+    window.dispatchEvent(
+      new CustomEvent(appEvent('guided-surface'), { detail: surface }),
+    );
   }
 }

@@ -4,7 +4,7 @@ import { SourceAssetsBrowser } from './source-assets-browser';
 import * as ipc from '@/lib/ipc';
 vi.mock('@/lib/ipc', () => ({ getSourceAssetsPage: vi.fn(), getPublicationDocument: vi.fn(), getPublicationPreview: vi.fn(), fetchPublication: vi.fn(), exportPublication: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
+vi.mock('@/lib/external', () => ({ openUrl: vi.fn() }));
 beforeEach(() => {
   vi.mocked(ipc.getSourceAssetsPage).mockImplementation(async (kind, _query, _publisher, _topic, offset = 0) => ({ offset, total: 60, publishers: [{ id: 'official-register', label: 'Official register' }], topics: ['health'], items: [{ id: 'exact-document', kind, title: 'Recorded content', issuer: 'official-register', updatedAt: null, officialUrl: 'https://www.moh.gov.sa/report.pdf', preview: ['Exact 1.2300'] }] }));
   vi.mocked(ipc.getPublicationPreview).mockResolvedValue({ documentId: 'exact-document', offset: 0, total: 1, passages: [{ page: 34, text: 'Exact 1.2300', anchor: 'Page 34', snapshotSha256: 'recorded-hash' }] });

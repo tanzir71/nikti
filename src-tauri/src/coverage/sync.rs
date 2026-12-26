@@ -13,6 +13,9 @@ use crate::{
     sources::{connector::FetchPlan, http::HttpClient},
 };
 
+mod sama;
+pub use sama::refresh_sama;
+
 const DATASAUDI_CUBES: &str = "https://api.datasaudi.sa/tesseract/cubes";
 
 pub fn seed_static(database: &Database) -> Result<(), String> {
@@ -126,6 +129,15 @@ pub async fn refresh_cma(
     http: &HttpClient,
     offline: bool,
 ) -> Result<CatalogueSyncOutcome, String> {
+    refresh_cma_with_cancel(database, http, offline, &CancellationToken::new()).await
+}
+
+pub(crate) async fn refresh_cma_with_cancel(
+    database: &Database,
+    http: &HttpClient,
+    offline: bool,
+    cancel: &CancellationToken,
+) -> Result<CatalogueSyncOutcome, String> {
     if offline {
         return Err("Turn off offline mode before checking the official catalogue".into());
     }
@@ -142,12 +154,7 @@ pub async fn refresh_cma(
     };
     let result = async {
         let raw = http
-            .gather(
-                "cma_odl",
-                &plan,
-                Duration::from_millis(500),
-                &CancellationToken::new(),
-            )
+            .gather("cma_odl", &plan, Duration::from_millis(500), cancel)
             .await
             .map_err(|error| error.to_string())?;
         if let Some(warning) = &raw.warning {
@@ -189,6 +196,10 @@ pub async fn refresh_cma(
             records: count as u32,
             message: None,
         }),
+        Err(_) if cancel.is_cancelled() => {
+            catalogue::fail_sync(database, "cma_odl", "partial", "Refresh stopped.", &now)?;
+            Err("Refresh stopped.".into())
+        }
         Err(error) => {
             catalogue::fail_sync(database, "cma_odl", "failed", &error, &now)?;
             Ok(CatalogueSyncOutcome {
@@ -207,6 +218,16 @@ pub async fn refresh_datasaudi(
     force: bool,
     offline: bool,
 ) -> Result<CatalogueSyncOutcome, String> {
+    refresh_datasaudi_with_cancel(database, http, force, offline, &CancellationToken::new()).await
+}
+
+pub(crate) async fn refresh_datasaudi_with_cancel(
+    database: &Database,
+    http: &HttpClient,
+    force: bool,
+    offline: bool,
+    cancel: &CancellationToken,
+) -> Result<CatalogueSyncOutcome, String> {
     let now = Utc::now().to_rfc3339();
     catalogue::begin_sync(database, "datasaudi", &now)?;
     let plan = FetchPlan {
@@ -218,15 +239,14 @@ pub async fn refresh_datasaudi(
         offline,
     };
     let raw = match http
-        .gather(
-            "datasaudi",
-            &plan,
-            Duration::from_millis(500),
-            &CancellationToken::new(),
-        )
+        .gather("datasaudi", &plan, Duration::from_millis(500), cancel)
         .await
     {
         Ok(raw) => raw,
+        Err(_) if cancel.is_cancelled() => {
+            catalogue::fail_sync(database, "datasaudi", "partial", "Refresh stopped.", &now)?;
+            return Err("Refresh stopped.".into());
+        }
         Err(error) => {
             let message = error.to_string();
             catalogue::fail_sync(database, "datasaudi", "unreachable", &message, &now)?;
@@ -431,18 +451,28 @@ mod tests {
         let database = Database::open_reference_in_memory().unwrap();
         seed_static(&database).unwrap();
         seed_static(&database).unwrap();
-        let portals=statuses(&database).unwrap().into_iter().filter(|source| matches!(source.id.as_str(), "odp" | "kapsarc")).collect::<Vec<_>>();
-        assert_eq!(portals.len(),2);
+        let portals = statuses(&database)
+            .unwrap()
+            .into_iter()
+            .filter(|source| matches!(source.id.as_str(), "odp" | "kapsarc"))
+            .collect::<Vec<_>>();
+        assert_eq!(portals.len(), 2);
         for source in portals {
             assert_eq!(source.status, "idle");
             assert!(source.message.is_none());
             assert!(source.last_attempt_at.is_none());
             assert!(source.last_success_at.is_none());
         }
-        database.with_connection(|connection| {
-            assert_eq!(connection.query_row("SELECT COUNT(*) FROM fetch_log", [], |row| row.get::<_,i64>(0))?, 0);
-            Ok(())
-        }).unwrap();
+        database
+            .with_connection(|connection| {
+                assert_eq!(
+                    connection.query_row("SELECT COUNT(*) FROM fetch_log", [], |row| row
+                        .get::<_, i64>(0))?,
+                    0
+                );
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]
@@ -467,8 +497,8 @@ mod tests {
     fn genuine_attempts_and_previous_usable_copies_survive_static_seeding() {
         let database = Database::open_reference_in_memory().unwrap();
         let dataset=connectors::odp::parse_import(br#"{"id":"fixture-health","titleEn":"TEST FIXTURE Health","resources":[{"id":"fixture-csv","url":"https://open.data.gov.sa/fixture-only.csv","format":"csv"}]}"#,"2026-07-01").unwrap().remove(0);
-        let payload=b"Year,Value\n2025,1.2300\n";
-        let hash=hex::encode(Sha256::digest(payload));
+        let payload = b"Year,Value\n2025,1.2300\n";
+        let hash = hex::encode(Sha256::digest(payload));
         database.with_connection(|connection| {
             connection.execute("INSERT INTO catalogue_sources(id,status,last_attempt_at,last_success_at,message,records,checkpoint) VALUES('odp','unreachable','2026-10-06','2026-07-01','TEST FIXTURE HTTP 503',1,'retry-page-4')",[])?;
             // Even a matching legacy message must stay if an actual device
@@ -477,19 +507,56 @@ mod tests {
             connection.execute("INSERT INTO opendata_snapshots(sha256,connector_id,url,status,content_type,byte_len,payload,retrieved_at,origin) VALUES(?1,'odp','https://open.data.gov.sa/fixture-only.csv',200,'text/csv',?2,?3,1,'network')",params![hash,payload.len() as i64,payload.as_slice()])?;
             Ok(())
         }).unwrap();
-        catalogue::persist_page(&database,"odp","fixture-page",&hash,"2026-07-01",std::slice::from_ref(&dataset)).unwrap();
-        super::super::profile::profile_and_store(&database,&dataset,"fixture-csv",&hash,super::super::readers::read("csv",payload).unwrap(),"2026-07-01").unwrap();
-        let before=statuses(&database).unwrap();
+        catalogue::persist_page(
+            &database,
+            "odp",
+            "fixture-page",
+            &hash,
+            "2026-07-01",
+            std::slice::from_ref(&dataset),
+        )
+        .unwrap();
+        super::super::profile::profile_and_store(
+            &database,
+            &dataset,
+            "fixture-csv",
+            &hash,
+            super::super::readers::read("csv", payload).unwrap(),
+            "2026-07-01",
+        )
+        .unwrap();
+        let before = statuses(&database).unwrap();
         seed_static(&database).unwrap();
         seed_static(&database).unwrap();
-        for prior in before.into_iter().filter(|source|matches!(source.id.as_str(),"odp"|"kapsarc")) {
-            let after=statuses(&database).unwrap().into_iter().find(|source|source.id==prior.id).unwrap();
-            assert_eq!(serde_json::to_value(after).unwrap(),serde_json::to_value(prior).unwrap());
+        for prior in before
+            .into_iter()
+            .filter(|source| matches!(source.id.as_str(), "odp" | "kapsarc"))
+        {
+            let after = statuses(&database)
+                .unwrap()
+                .into_iter()
+                .find(|source| source.id == prior.id)
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(after).unwrap(),
+                serde_json::to_value(prior).unwrap()
+            );
         }
-        let answer=super::super::fetch::answer(&database,&dataset.dataset_id).unwrap();
+        let answer = super::super::fetch::answer(&database, &dataset.dataset_id).unwrap();
         assert!(!answer.tables.is_empty());
-        let rows=super::super::browser::rows(&database,&dataset.dataset_id,&answer.tables[0].table_id,0,5).unwrap();
-        assert!(rows.rows.iter().flatten().any(|value|value=="1.2300"));
-        assert!(rows.origins.iter().all(|origin|origin.snapshot_sha256==hash));
+        let rows = super::super::browser::rows(
+            &database,
+            &dataset.dataset_id,
+            &answer.tables[0].table_id,
+            0,
+            5,
+        )
+        .unwrap();
+        assert!(rows.rows.iter().flatten().any(|value| value == "1.2300"));
+        assert!(
+            rows.origins
+                .iter()
+                .all(|origin| origin.snapshot_sha256 == hash)
+        );
     }
 }

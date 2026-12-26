@@ -99,9 +99,11 @@ pub(super) async fn synchronize(
                 if let Some(reason) = &result.check.not_checked_reason {
                     output.unavailable("ecb-history", reason.clone());
                 }
-                output
-                    .sources
-                    .push(serde_json::to_value(result).map_err(|e| e.to_string())?);
+                let mut receipt = serde_json::to_value(result).map_err(|e| e.to_string())?;
+                receipt["rateWindow"] = serde_json::json!({
+                    "currencies":query.entity,"start":query.start_date,"end":query.end_date
+                });
+                output.sources.push(receipt);
             }
             Err(error) => output.unavailable("ecb-history", error.to_string()),
         }
@@ -175,6 +177,7 @@ mod tests {
         // Seed only a verified HTTP response: the actual workflow must gather,
         // normalize and adopt its claims before freezing the check snapshot.
         crate::opendata::set_offline(&reference, false).unwrap();
+        crate::opendata::set_source_enabled(&reference, "ecb_fx", true).unwrap();
         let http = HttpClient::new(reference.clone()).unwrap();
         http.save_validated_cache("ecb_fx", &plan, &history)
             .unwrap();

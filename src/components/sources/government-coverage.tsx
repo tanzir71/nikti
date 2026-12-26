@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { controlGovernmentDiscovery, getGovernmentCoverage, getGovernmentDiscoveryJobs, type DiscoveryJobStatus, type GovernmentCoverage as Coverage } from '@/lib/ipc';
 import { errorMessage } from '@/components/data-library/explore/source-utils';
 

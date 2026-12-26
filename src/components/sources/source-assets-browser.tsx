@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { ArrowLeft, ExternalLink, Search, X } from 'lucide-react';
 import type { SourceAsset } from '@contracts/index';
 import { getPublicationDocument, getSourceAssetsPage, type Publication, type SourceAssetPage, type SourceSelection } from '@/lib/ipc';

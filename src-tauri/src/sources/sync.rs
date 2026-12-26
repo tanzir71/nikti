@@ -239,6 +239,7 @@ pub async fn run(
         .await
     {
         Ok(raw) => raw,
+        Err(ConnectorError::Cancelled) => return Err(ConnectorError::Cancelled),
         Err(error) => {
             failure(
                 database,
@@ -265,6 +266,7 @@ pub async fn run(
                     collection.warning,
                 ))
             }
+            Err(_) if cancel.is_cancelled() => Err(ConnectorError::Cancelled),
             Err(error) => {
                 failure(database, "gleif", &plan.cache_key, &error.to_string())?;
                 if matches!(error, ConnectorError::ShapeDrift(_)) {
@@ -274,7 +276,9 @@ pub async fn run(
             }
         };
     }
+    if cancel.is_cancelled() { return Err(ConnectorError::Cancelled); }
     match connector.normalise(&raw, raw.fetched_at) {
+        _ if cancel.is_cancelled() => Err(ConnectorError::Cancelled),
         Ok(claims) => {
             persist(database, connector, &plan, &raw, &claims)?;
             Ok(result(
@@ -309,11 +313,11 @@ pub async fn run_source(
     query: &SourceQuery,
     cancel: &CancellationToken,
 ) -> Result<SourceSyncResult, ConnectorError> {
-    if !matches!(source, "ecb_fx" | "worldbank" | "imf")
+    if !matches!(source, "ecb_fx" | "worldbank" | "imf" | "wikimedia_pageviews")
         && (query.start_date.is_some() || query.end_date.is_some())
     {
         return Err(ConnectorError::Query(
-            "Date-range fetching is currently supported by ECB exchange rates".into(),
+            "This source does not accept a date range.".into(),
         ));
     }
     let connector = super::connectors::get(source)
@@ -342,6 +346,7 @@ pub async fn run_source(
                 Ok::<_, ConnectorError>(lei)
             }.await;
             match resolved {
+                Err(ConnectorError::Cancelled) => return Err(ConnectorError::Cancelled),
                 Ok(lei) => query.entity = Some(format!("LEI:{lei}")),
                 Err(error) => {
                     failure(database, source, entity, &error.to_string())?;
@@ -382,6 +387,7 @@ pub async fn run_source(
                 Ok::<_,ConnectorError>(cik)
             }.await;
             match resolved {
+                Err(ConnectorError::Cancelled) => return Err(ConnectorError::Cancelled),
                 Ok(cik) => query.entity = Some(cik),
                 Err(error) => {
                     failure(database, source, &entity, &error.to_string())?;

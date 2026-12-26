@@ -6,7 +6,7 @@ import * as dialog from '@tauri-apps/plugin-dialog';
 
 vi.mock('@/lib/ipc', () => ({ getPublicationPreview: vi.fn(), getPublicationDocument: vi.fn(), importPublicationFile: vi.fn(), fetchPublication: vi.fn(), exportPublication: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(async () => null), save: vi.fn(async () => null) }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
+vi.mock('@/lib/external', () => ({ openUrl: vi.fn() }));
 const publication: ipc.Publication = { id: 'gov:moh:publication', publisherId: 'moh', publisher: 'Ministry of Health', title: 'Official report', language: 'en', kind: 'publication', url: 'https://www.moh.gov.sa/report.pdf', format: 'pdf', topics: ['health'], period: '2025', versionDate: '2026-01-01', documentId: 'library:exact:abc', error: null, local: true };
 beforeEach(() => { vi.mocked(ipc.getPublicationPreview).mockImplementation(async (documentId, offset = 0) => ({ documentId, offset, total: 12, passages: [{ page: offset + 1, text: 'TEST FIXTURE: exact 1.2300', anchor: 'Section ' + (offset + 1), snapshotSha256: 'fixture-hash' }] })); });
 describe('Publication preview', () => {

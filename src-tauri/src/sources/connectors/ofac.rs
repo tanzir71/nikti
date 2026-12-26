@@ -4,7 +4,7 @@ use super::super::connector::{
 use super::sanctions_common;
 use crate::contracts::FactClaim;
 use chrono::{DateTime, Utc};
-use std::{collections::BTreeMap, time::Duration};
+use std::collections::BTreeMap;
 
 pub struct Ofac;
 pub const URL: &str =
@@ -18,7 +18,7 @@ impl Connector for Ofac {
         "https://ofac.treasury.gov/sanctions-list-service"
     }
     fn plan(&self, query: &SourceQuery) -> Result<FetchPlan, ConnectorError> {
-        connector::plan(URL, query, Duration::from_secs(24 * 60 * 60))
+        connector::plan(URL, query, super::SANCTIONS_MAX_AGE)
     }
     fn normalise(
         &self,

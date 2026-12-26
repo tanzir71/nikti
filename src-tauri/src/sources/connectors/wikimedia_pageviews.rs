@@ -21,17 +21,28 @@ fn api_date(value: Option<&str>, label: &str) -> Result<String, ConnectorError> 
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ConnectorError::Query(format!("Wikimedia {label} is required")))?;
-    let digits = value
-        .chars()
-        .filter(char::is_ascii_digit)
-        .collect::<String>();
-    match digits.len() {
-        8 => Ok(format!("{digits}00")),
-        10 => Ok(digits),
-        _ => Err(ConnectorError::Query(format!(
-            "Wikimedia {label} must be YYYYMMDD or YYYYMMDDHH"
-        ))),
+    let invalid = || {
+        ConnectorError::Query(format!(
+            "Use a valid Wikimedia {label} in YYYY-MM-DD, YYYYMMDD or YYYYMMDDHH format."
+        ))
+    };
+    let (day, hour) = match value.len() {
+        8 if value.bytes().all(|b| b.is_ascii_digit()) => (value, "00"),
+        10 if value.bytes().all(|b| b.is_ascii_digit()) => value.split_at(8),
+        10 if value.as_bytes()[4] == b'-' && value.as_bytes()[7] == b'-' => {
+            let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| invalid())?;
+            if date.to_string() != value {
+                return Err(invalid());
+            }
+            return Ok(format!("{}00", date.format("%Y%m%d")));
+        }
+        _ => return Err(invalid()),
+    };
+    NaiveDate::parse_from_str(day, "%Y%m%d").map_err(|_| invalid())?;
+    if hour > "23" {
+        return Err(invalid());
     }
+    Ok(format!("{day}{hour}"))
 }
 
 fn article(query: &SourceQuery) -> Result<(&str, String), ConnectorError> {
@@ -109,6 +120,11 @@ impl Connector for WikimediaPageviews {
         let (language, article) = article(query)?;
         let start = api_date(query.start_date.as_deref(), "start date")?;
         let end = api_date(query.end_date.as_deref(), "end date")?;
+        if start > end {
+            return Err(ConnectorError::Query(
+                "Choose an end date on or after the start date.".into(),
+            ));
+        }
         let mut url =
             Url::parse("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/")
                 .expect("static Wikimedia URL");
@@ -160,6 +176,25 @@ mod tests {
         assert!(plan.headers.iter().any(|(name, value)| {
             *name == "User-Agent" && value == crate::brand::USER_AGENT && !value.contains('@')
         }));
+    }
+
+    #[test]
+    fn accepts_calendar_inputs_without_stripping_invalid_characters() {
+        let mut q = query();
+        q.start_date = Some("2026-08-01".into());
+        q.end_date = Some("2026-09-30".into());
+        let plan = WikimediaPageviews.plan(&q).unwrap();
+        assert!(plan.url.path().ends_with("/2026080100/2026093000"));
+        for invalid in [
+            "20260801x",
+            "20260230",
+            "2026080124",
+            "2026-13-01",
+            "2026-10-01",
+        ] {
+            q.start_date = Some(invalid.into());
+            assert!(WikimediaPageviews.plan(&q).is_err());
+        }
     }
 
     #[test]

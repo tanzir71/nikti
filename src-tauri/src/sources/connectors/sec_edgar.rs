@@ -129,7 +129,7 @@ pub fn models() -> Vec<&'static str> {
         .collect()
 }
 pub fn user_agent() -> Result<String, ConnectorError> {
-    let agent = std::env::var(crate::setting_name!("SEC_USER_AGENT")).unwrap_or_default();
+    let agent = crate::egress::setting("sec_contact").or_else(||std::env::var(crate::setting_name!("SEC_USER_AGENT")).ok()).unwrap_or_default();
     if !agent.contains('@') || agent.contains(['\r', '\n']) {
         return Err(ConnectorError::Configuration(
             concat!(

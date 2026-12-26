@@ -13,6 +13,12 @@ pub mod wikimedia_pageviews;
 pub mod worldbank;
 
 use super::connector::Connector;
+
+// The same freshness boundary applies to a cached HTTP response, the
+// watchlist indicator and a saved workflow review.
+pub(crate) const SANCTIONS_MAX_AGE: std::time::Duration =
+    std::time::Duration::from_secs(24 * 60 * 60);
+
 pub fn get(id: &str) -> Option<Box<dyn Connector>> {
     match id {
         "ecb_fx" => Some(Box::new(ecb_fx::EcbFx)),

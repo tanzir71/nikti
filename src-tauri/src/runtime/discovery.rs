@@ -20,7 +20,15 @@ pub fn companies(
             LEFT JOIN (SELECT company_id,MAX(fetched_at) checked_at FROM workspace_facts GROUP BY company_id) local
               ON local.company_id=entity.id
             WHERE entity.kind='company' AND entity.in_portfolio=1";
-        const FILTER: &str = " AND (?1='' OR instr(lower(entity.canonical_name),lower(?1))>0 OR EXISTS(SELECT 1 FROM json_each(entity.aliases) WHERE instr(lower(value),lower(?1))>0))";
+        const FILTER: &str = " AND (?1=''
+            OR instr(lower(entity.canonical_name),lower(?1))>0
+            OR EXISTS(SELECT 1 FROM json_each(entity.aliases) WHERE instr(lower(value),lower(?1))>0)
+            OR EXISTS(
+                SELECT 1 FROM json_each(CASE WHEN json_valid(entity.external_ids)
+                    THEN entity.external_ids ELSE '{}' END)
+                WHERE key IN ('ticker', 'symbol', 'tadawul_symbol', 'name_ar')
+                  AND instr(lower(value),lower(?1))>0
+            ))";
         let (total, cached) = connection.query_row(&format!("SELECT count(*),COALESCE(sum(local.company_id IS NOT NULL),0) {FROM}"), [], |row| Ok((row.get(0)?,row.get(1)?)))?;
         let matched = connection.query_row(&format!("SELECT count(*) {FROM} {FILTER}"), [search.trim()], |row| row.get(0))?;
         let mut statement = connection.prepare(&format!("SELECT entity.id,entity.canonical_name,local.company_id IS NOT NULL,'local',local.checked_at {FROM} {FILTER} ORDER BY entity.canonical_name COLLATE NOCASE,entity.id LIMIT ?2 OFFSET ?3"))?;
@@ -102,6 +110,31 @@ pub fn reply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn company_picker_finds_watchlist_symbols_and_localized_names() {
+        let db = Database::open_in_memory().unwrap();
+        db.with_connection(|c| c.execute_batch(
+            r#"INSERT INTO entities(id,kind,canonical_name,external_ids,in_portfolio) VALUES
+               ('a','company','Example Holdings','{"tadawul_symbol":"SAMPLE-EX","name_ar":"مثال القابضة"}',1),
+               ('b','company','Example Glass','{"ticker":"2025"}',1);"#,
+        )).unwrap();
+        for term in ["sample-ex", "القابضة"] {
+            let page = companies(&db, term, 0, 8).unwrap();
+            assert_eq!(page.matched, 1);
+            assert_eq!(page.companies[0].name, "Example Holdings");
+        }
+        let names =
+            |input: &str| super::super::resolve_turn::catalogue_matches(&db, input).unwrap();
+        assert_eq!(
+            names("Revenue for @sample-ex in 2025?"),
+            ["Example Holdings"]
+        );
+        assert_eq!(names("Revenue for @2025?"), ["Example Glass"]);
+        assert_eq!(names("إيرادات مثال القابضة"), ["Example Holdings"]);
+        assert!(names("Revenue for name@sample-ex in 2025").is_empty());
+    }
+
     #[test]
     fn catalog_includes_local_companies_and_searches_aliases_without_inference() {
         let db = Database::open_in_memory().unwrap();

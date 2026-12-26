@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { GovernmentCoverage } from './government-coverage';
 import * as ipc from '@/lib/ipc';
 vi.mock('@/lib/ipc', () => ({ getGovernmentCoverage: vi.fn(), getGovernmentDiscoveryJobs: vi.fn(), controlGovernmentDiscovery: vi.fn() }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
+vi.mock('@/lib/external', () => ({ openUrl: vi.fn() }));
 beforeEach(() => {
   vi.mocked(ipc.getGovernmentCoverage).mockResolvedValue({ directoryComplete: false, expectedEntities: 363, directoryMessage: 'Recorded access gap', publishers: [{ id: 'moh', nameEn: 'Ministry of Health', nameAr: 'وزارة الصحة', kind: 'ministry', parentId: null, hosts: ['www.moh.gov.sa'], topics: ['health'], routes: [{ kind: 'page', url: 'https://www.moh.gov.sa/', note: null }], evidenceUrl: 'https://www.hrsd.gov.sa/', verifiedAt: '2026-10-06', state: 'partial', lastAttemptAt: null, lastSuccessAt: null, message: null, findings: ['Parent organisation not yet verified'], paused: false, pending: 3, datasets: 0, publications: 0 }] });
   vi.mocked(ipc.getGovernmentDiscoveryJobs).mockImplementation(async (publisherId, offset = 0) => ({ publisherId, offset, generation: 2, paused: false, pending: 3, running: 0, completed: 1, failed: 1, total: 12, attempts: [{ id: offset + 1, url: 'https://www.moh.gov.sa/archive?page=2', generation: 2, startedAt: '2026-10-06', finishedAt: '2026-10-06', outcome: 'deferred', message: 'Session deadline reached; route retained for resumption' }] }));

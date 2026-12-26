@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@/lib/external';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { exportPublication, fetchPublication, getPublicationDocument, getPublicationPreview, importPublicationFile, type Publication, type PublicationPreview as Preview, type SourceSelection } from '@/lib/ipc';
 import { errorMessage, publicationBrowserRequired } from '@/components/data-library/explore/source-utils';
